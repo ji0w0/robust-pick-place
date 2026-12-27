@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pick-fsm:
+    # 개발 PC와 같은 Ubuntu 24.04. 상태 머신은 ROS 2와 Isaac Sim 없이 빌드된다.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S pick_fsm -B build
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
+      - run: ./build/pick_demo
+
+  experiment:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # 조건표와 실행 목록이 어긋난 채 밤샘 실험을 돌리지 않도록 확인한다.
+      - name: run_list.csv가 conditions.csv와 맞는지 확인
+        run: |
+          python3 experiment/make_run_list.py
+          git diff --exit-code -- experiment/run_list.csv
+      - run: python3 experiment/experiment_log.py check

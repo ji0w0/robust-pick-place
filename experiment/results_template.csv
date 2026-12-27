@@ -1,0 +1,1 @@
+run_id,condition,controller,trial,seed,push_distance_cm,push_direction_deg,friction_coeff,status,success,task_time_s,retry_count,failure_reason,time_limit_s,started_at,ended_at,code_version,note

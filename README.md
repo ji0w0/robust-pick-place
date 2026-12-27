@@ -1,0 +1,57 @@
+# Robust Pick & Place
+
+집기 직전에 물체가 밀리거나 미끄러워도, 위치를 다시 확인하고 재시도해서 옮기는 로봇팔 제어 프로젝트입니다. 제어기 세 개를 같은 조건에서 비교해, 재확인과 재시도가 성공률을 얼마나 바꾸는지 측정합니다.
+
+> **현재 상태:** 제어 로직 초안과 실험 도구만 있습니다. Isaac Sim과 ROS 2에는 아직 연결하지 않았고, 측정한 성공률도 없습니다.
+
+## 비교하는 제어기
+
+| 제어기 | 위치 재확인 | 재시도 |
+| --- | --- | --- |
+| A | 없음 | 없음 |
+| B | 있음 | 없음 |
+| C | 있음 | 최대 2회 |
+
+세 제어기는 같은 코드에 설정값 두 개만 다릅니다. 그래야 성공률 차이를 재확인과 재시도의 효과로 볼 수 있습니다.
+
+실험은 방해 없음, 밀기 3단계, 미끄러움 3단계의 7개 조건에서 제어기마다 50회씩, 모두 1,050회를 계획하고 있습니다.
+
+## 폴더 구조
+
+```
+robust-pick-place/
+├── pick_fsm/      재확인과 재시도 상태 머신 (C++17)
+│   ├── include/   인터페이스, 상태 머신, 설정값
+│   ├── src/       상태 머신 구현
+│   ├── fake/      시뮬레이터 대신 쓰는 가짜 세계
+│   ├── test/      테스트
+│   └── demo/      상태 흐름 출력
+├── experiment/    실험 조건, 실행 목록, 결과 기록 도구 (Python)
+└── .github/       PR마다 빌드와 테스트 실행
+```
+
+자세한 설명은 [pick_fsm/README.md](pick_fsm/README.md)와 [experiment/README.md](experiment/README.md)에 있습니다. ROS 2 연동 패키지와 Isaac Sim 장면은 만들 때 폴더를 추가합니다.
+
+## 실행해 보기
+
+상태 머신은 CMake와 C++17 컴파일러만 있으면 됩니다.
+
+```bash
+sudo apt install build-essential cmake
+cmake -S pick_fsm -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/pick_demo
+```
+
+`pick_demo`는 충돌과 마찰이 없는 가짜 세계에서 돌아갑니다. 출력된 성공 여부는 실험 결과가 아닙니다.
+
+실험 도구는 Python 표준 라이브러리만 씁니다.
+
+```bash
+python3 experiment/experiment_log.py status
+```
+
+## 개발 환경
+
+Ubuntu 24.04, Isaac Sim 5.1.0, ROS 2 Jazzy, GPU 메모리 12 GB를 기준으로 합니다.

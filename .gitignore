@@ -1,0 +1,22 @@
+# C++ / ROS 2 빌드 결과
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 실험 기록 도구의 임시 파일. results.csv는 근거 자료라서 무시하지 않는다.
+*.tmp
+*.torn
+
+# 용량이 큰 녹화와 로그
+*.mp4
+*.bag
+*.db3
+*.mcap
+
+.vscode/
+.idea/

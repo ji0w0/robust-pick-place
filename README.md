@@ -2,7 +2,7 @@
 
 집기 직전에 물체가 밀리거나 미끄러워도, 위치를 다시 확인하고 재시도해서 옮기는 로봇팔 제어 프로젝트입니다. 제어기 세 개를 같은 조건에서 비교해, 재확인과 재시도가 성공률을 얼마나 바꾸는지 측정합니다.
 
-> **현재 상태:** C++로 Isaac Sim의 팔과 집게를 움직이는 것까지 됩니다([측정 결과](pick_moveit/README.md)). 상태 머신으로 큐브를 집는 단계는 아직이고, 측정한 성공률도 없습니다.
+> **현재 상태:** C++로 팔과 집게를 움직이고([측정 결과](pick_moveit/README.md)), 테이블, 큐브, 상자가 있는 [작업 장면](isaac_scene/README.md)을 만들었습니다. 상태 머신으로 큐브를 집는 단계는 아직이고, 측정한 성공률도 없습니다.
 
 ## 비교하는 제어기
 
@@ -27,11 +27,12 @@ robust-pick-place/
 │   ├── test/      테스트
 │   └── demo/      상태 흐름 출력
 ├── pick_moveit/   MoveIt 2로 팔과 집게를 움직이는 ROS 2 패키지 (C++17)
+├── isaac_scene/   Isaac Sim 작업 장면과 관절 구동 비교 (Python)
 ├── experiment/    실험 조건, 실행 목록, 결과 기록 도구 (Python)
 └── .github/       PR마다 빌드와 테스트 실행
 ```
 
-자세한 설명은 [pick_fsm/README.md](pick_fsm/README.md)와 [experiment/README.md](experiment/README.md)에 있습니다. ROS 2 연동은 [pick_moveit/README.md](pick_moveit/README.md)에 있습니다. Isaac Sim 장면은 만들 때 폴더를 추가합니다.
+자세한 설명은 [pick_fsm/README.md](pick_fsm/README.md)와 [experiment/README.md](experiment/README.md)에 있습니다. ROS 2 연동은 [pick_moveit/README.md](pick_moveit/README.md)에 있습니다. Isaac Sim 장면은 [isaac_scene/README.md](isaac_scene/README.md)에 있습니다.
 
 ## 실행해 보기
 

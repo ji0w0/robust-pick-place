@@ -81,7 +81,7 @@ stateDiagram-v2
 
 ## ROS 2와 MoveIt 2를 붙일 위치
 
-`src/`와 `include/`는 고치지 않고, 인터페이스 4개를 구현하는 별도 ROS 2 패키지를 만듭니다. 아래는 아직 빌드해 보지 않은 계획입니다.
+`src/`와 `include/`는 고치지 않고, 인터페이스 4개를 별도 ROS 2 패키지에서 구현합니다. `IArm`과 `IGripper`는 [pick_moveit](../pick_moveit/README.md)에 만들었고, `IObjectTracker`와 `IClock`은 아직 계획입니다.
 
 | 인터페이스 | 붙일 것 | 주의할 점 |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ stateDiagram-v2
 
 - **노드:** 타이머(예: 50 Hz)에서 `tick()`만 호출합니다. 실험 관리자의 시작 요청은 `start()`로, `result()`는 CSV로 연결합니다.
 - **내려가고 올라가는 동작:** 일반 경로 계획은 옆으로 돌아올 수 있습니다. 짧은 수직 이동은 `computeCartesianPath()`로 직선으로 만드는 편이 안전합니다.
-- **`stop()`:** `asyncExecute()`가 끝난 뒤에야 `stop()`이 적용됐다는 [사례](https://discourse.openrobotics.org/t/how-to-stop-an-ongoing-trajectory-execution-in-moveit2/42773)가 있습니다. 연결한 뒤 떨어뜨림 상황에서 팔이 실제로 멈추는지 먼저 확인하세요.
+- **`stop()`:** `asyncExecute()`가 끝난 뒤에야 `stop()`이 적용됐다는 [사례](https://discourse.openrobotics.org/t/how-to-stop-an-ongoing-trajectory-execution-in-moveit2/42773)가 있습니다. `pick_moveit`에서는 이동 중 정지를 3번 측정해 모두 멈췄습니다. 떨어뜨림 상황에서는 아직 확인하지 않았습니다.
 - **집게 닫기:** Isaac Sim 5.1.0 [MoveIt 튜토리얼](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_moveit.html)도 일부 PC에서 `close` 실행이 실패로 나올 수 있다고 적고 있습니다. 액션의 성공 여부보다 손가락이 멈췄는지로 판단하세요. 이 튜토리얼의 그룹 이름은 `panda_arm`과 `hand`입니다.
 - **TCP:** 상태 머신은 손가락 끝 사이의 점을 기준으로 명령합니다. MoveIt이 손목이나 손 링크를 기준으로 하면 어댑터에서 차이를 더해야 합니다.
 - **테스트:** ROS 2 패키지로 옮길 때 테스트의 `CHECK`를 `ament_cmake_gtest`로 바꾸면 됩니다.

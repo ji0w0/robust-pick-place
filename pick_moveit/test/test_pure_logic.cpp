@@ -1,0 +1,73 @@
+#include <gtest/gtest.h>
+
+#include "pick_moveit/settle_detector.hpp"
+#include "pick_moveit/tcp_geometry.hpp"
+
+using namespace pick_moveit;
+using pick_fsm::Pose;
+
+TEST(TcpGeometry, PoseSurvivesRoundTrip) {
+  const Pose in{0.4, -0.2, 0.3, 0.7};
+  const Pose out = toPose(toIsometry(in));
+  EXPECT_NEAR(pick_fsm::distance(in, out), 0.0, 1e-9);
+  EXPECT_NEAR(out.yaw, in.yaw, 1e-9);
+}
+
+TEST(TcpGeometry, GripperPointsDown) {
+  EXPECT_NEAR(tilt(toIsometry({0.4, 0.0, 0.3, 1.2})), 0.0, 1e-6);
+  EXPECT_NEAR(tilt(Eigen::Isometry3d::Identity()), M_PI, 1e-6);
+}
+
+TEST(TcpGeometry, OnlyShortVerticalMovesAreStraight) {
+  const Pose at{0.4, 0.0, 0.3, 0.0};
+  EXPECT_TRUE(isVerticalMove(at, {0.4, 0.002, 0.2, 0.0}));
+  EXPECT_FALSE(isVerticalMove(at, {0.5, 0.0, 0.2, 0.0}));
+  EXPECT_FALSE(isVerticalMove(at, {0.4, 0.0, 0.2, 0.5}));
+}
+
+TEST(TcpGeometry, AngleDifferenceWraps) { EXPECT_NEAR(angleDifference(3.1, -3.1), 6.2 - 2 * M_PI, 1e-9); }
+
+namespace {
+// 60 Hz로 width(t)를 넣고, 처음 settled가 된 시각을 돌려준다. 없으면 -1.
+template <typename Width>
+double firstSettled(SettleDetector& detector, Width width, double duration = 3.0) {
+  for (int i = 0; i <= duration * 60; ++i) {
+    const double t = i / 60.0;
+    detector.add(100.0 + t, width(t));
+    if (detector.settled()) return t;
+  }
+  return -1.0;
+}
+}  // namespace
+
+TEST(SettleDetector, NotSettledWhileMoving) {
+  SettleDetector detector;
+  const double t = firstSettled(detector, [](double t) { return std::max(0.0, 0.08 - 0.08 * t); });
+  EXPECT_GT(t, 1.0);
+  EXPECT_LT(t, 1.3);
+}
+
+TEST(SettleDetector, StartDelayIsNotMistakenForSettled) {
+  SettleDetector detector;
+  const double t = firstSettled(detector, [](double t) { return t < 0.2 ? 0.08 : std::max(0.0, 0.08 - 0.2 * (t - 0.2)); });
+  EXPECT_GT(t, 0.6);
+}
+
+TEST(SettleDetector, BlockedByObjectCountsAsSettled) {
+  SettleDetector detector;
+  EXPECT_GT(firstSettled(detector, [](double t) { return std::max(0.05, 0.08 - 0.1 * t); }), 0.3);
+}
+
+TEST(SettleDetector, RestartForgetsOldSamples) {
+  SettleDetector detector;
+  ASSERT_GT(firstSettled(detector, [](double) { return 0.08; }), 0.0);
+  detector.restart();
+  EXPECT_FALSE(detector.settled());
+}
+
+TEST(SettleDetector, SimulationRestartDoesNotStickSettled) {
+  SettleDetector detector;
+  ASSERT_GT(firstSettled(detector, [](double) { return 0.08; }), 0.0);
+  detector.add(0.0, 0.08);
+  EXPECT_FALSE(detector.settled());
+}

@@ -27,6 +27,7 @@ ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv  # 팔과 �
 | --- | --- | --- | --- |
 | 창 없이 ([CSV](results/pick_cube_2026-12-30_headless.csv)) | 5 / 5 | 14.2~14.3초 | 0.23~0.26 mm |
 | 창을 띄우고 ([CSV](results/pick_cube_2026-12-30_window.csv)) | 5 / 5 | 14.1초 | 0.18~0.25 mm |
+| 창을 띄우고 녹화하며 ([CSV](results/pick_cube_2026-12-30_window2.csv)) | 5 / 5 | 14.1~14.2초 | 0.19~0.24 mm |
 
 기본 동작이 되는지 본 점검이고, 성공률 실험이 아닙니다. 위치와 마찰을 바꾸지 않았고 큐브 위치는 시뮬레이터의 정답을 썼습니다. 오차는 상자 중심에서 큐브 중심까지의 수평 거리입니다.
 

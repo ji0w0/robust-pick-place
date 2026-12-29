@@ -20,7 +20,7 @@ ctest --test-dir build --output-on-failure
 | `include/pick_fsm/interfaces.hpp` | 로봇팔, 집게, 물체 위치, 시계 인터페이스 |
 | `include/pick_fsm/pick_state_machine.hpp`, `src/` | 상태 머신, 제어기 설정, 결과 |
 | `fake/fake_world.hpp` | Isaac Sim 대신 쓰는 가짜 구현 |
-| `test/`, `demo/` | 테스트 15개, 상태 흐름 출력 |
+| `test/`, `demo/` | 테스트 17개, 상태 흐름 출력 |
 
 ## 상태 흐름
 
@@ -39,7 +39,7 @@ stateDiagram-v2
     Approach --> Grasp: A
     Recheck --> Recheck: 밀렸으면 접근 위치 수정
     Recheck --> Grasp
-    Grasp --> Verify
+    Grasp --> Verify: 집게를 닫음, 또는 내려가다 막힘
     Verify --> Transport: 쥐고 있음
     Verify --> Approach: 놓침, 재시도 남음 (C)
     Transport --> Place
@@ -57,7 +57,7 @@ stateDiagram-v2
 | 실패 원인 | CSV 값 | 기록되는 경우 |
 | --- | --- | --- |
 | 경로 계획 실패 | `planning_failed` | 경로를 못 찾음. 실행이 중단된 경우도 포함하고 `detail`로 구분 [추측] |
-| 못 잡음 | `grasp_failed` | 들어 올린 뒤 쥐고 있지 않고, 남은 재시도가 없음 |
+| 못 잡음 | `grasp_failed` | 들어 올린 뒤 쥐고 있지 않고, 남은 재시도가 없음. 내려가다 물체에 막힌 경우도 포함하고 `detail`로 구분 |
 | 떨어뜨림 | `dropped` | 파지 확인 뒤에 놓침. 놓은 물체가 목표에서 5 cm 넘게 벗어난 경우도 포함 [추측] |
 | 시간 초과 | `timeout` | 재시도를 포함해 60초가 넘음 [추측] |
 
@@ -74,6 +74,8 @@ stateDiagram-v2
 **A와 B도 파지 확인을 하는 이유는?** 못 잡음과 떨어뜨림을 같은 기준으로 구분하기 위해서입니다. 확인은 셋 다 하고, 실패했을 때의 행동만 다릅니다.
 
 **왜 재시도할 때 접근부터 다시 하나?** 실패한 파지가 물체를 밀었을 수 있어서 이전 위치를 믿을 수 없습니다. 집게를 열고 0.5초 기다린 뒤 위치를 새로 읽습니다.
+
+**왜 내려가다 막힌 것을 못 잡음으로 보나?** 경로는 찾았는데 밀린 물체를 손가락이 눌러 못 내려간 것이기 때문입니다. 처음에는 경로 계획 실패로 기록했습니다. 그러면 원인이 틀릴 뿐 아니라 C가 재시도하지 않고 끝납니다. Isaac Sim에서 물체를 손가락 쪽으로 밀어 보고 찾았습니다. 이제 팔을 들어 올려 물체에서 뗀 뒤, 놓쳤을 때와 똑같이 처리합니다.
 
 **왜 시간 초과를 한 곳에서 검사하나?** 상태마다 넣으면 하나만 빠져도 무인 실험이 밤새 멈출 수 있습니다. `tick()` 맨 앞에서 검사하면 어떤 상태에서 멈춰도 끝납니다.
 
@@ -92,7 +94,7 @@ stateDiagram-v2
 
 - **노드:** 타이머(예: 50 Hz)에서 `tick()`만 호출합니다. 실험 관리자의 시작 요청은 `start()`로, `result()`는 CSV로 연결합니다.
 - **내려가고 올라가는 동작:** 일반 경로 계획은 옆으로 돌아올 수 있습니다. 짧은 수직 이동은 `computeCartesianPath()`로 직선으로 만드는 편이 안전합니다.
-- **`stop()`:** `asyncExecute()`가 끝난 뒤에야 `stop()`이 적용됐다는 [사례](https://discourse.openrobotics.org/t/how-to-stop-an-ongoing-trajectory-execution-in-moveit2/42773)가 있습니다. `pick_moveit`에서는 이동 중 정지를 3번 측정해 모두 멈췄습니다. 떨어뜨림 상황에서는 아직 확인하지 않았습니다.
+- **`stop()`:** `asyncExecute()`가 끝난 뒤에야 `stop()`이 적용됐다는 [사례](https://discourse.openrobotics.org/t/how-to-stop-an-ongoing-trajectory-execution-in-moveit2/42773)가 있습니다. `pick_moveit`에서는 이동 중 정지를 3번 측정해 모두 멈췄습니다. 옮기는 중 떨어뜨렸을 때도 바로 실패로 끝나는 것을 확인했지만, 그때 팔이 멈춘 거리는 따로 재지 않았습니다.
 - **집게 닫기:** Isaac Sim 5.1.0 [MoveIt 튜토리얼](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_moveit.html)도 일부 PC에서 `close` 실행이 실패로 나올 수 있다고 적고 있습니다. 액션의 성공 여부보다 손가락이 멈췄는지로 판단하세요. 이 튜토리얼의 그룹 이름은 `panda_arm`과 `hand`입니다.
 - **TCP:** 상태 머신은 손가락 끝 사이의 점을 기준으로 명령합니다. MoveIt이 손목이나 손 링크를 기준으로 하면 어댑터에서 차이를 더해야 합니다.
 - **테스트:** ROS 2 패키지로 옮길 때 테스트의 `CHECK`를 `ament_cmake_gtest`로 바꾸면 됩니다.

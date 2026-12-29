@@ -121,6 +121,7 @@ class PickStateMachine {
   double settle_start_{0.0};
   Pose place_target_;
   Pose object_target_;  // 마지막으로 확인한 물체 위치. 제어기 A는 접근할 때 한 번만 정한다.
+  bool blocked_{false};  // 이번 시도에서 내려가다 막혔는지
   int retries_{0};
   int corrections_{0};
   int corrections_this_attempt_{0};

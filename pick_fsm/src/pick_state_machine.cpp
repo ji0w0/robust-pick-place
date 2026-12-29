@@ -80,6 +80,7 @@ void PickStateMachine::tickApproach() {
   switch (step_) {
     case Step::kEnter:
       corrections_this_attempt_ = 0;
+      blocked_ = false;
       gripper_.startOpen();
       step_ = Step::kOpening;
       break;
@@ -137,7 +138,12 @@ void PickStateMachine::tickGrasp() {
       moveTo(object_target_, Step::kMoving);
       break;
     case Step::kMoving:
-      if (moveFinished()) {
+      if (arm_.status() == MotionStatus::kExecutionFailed) {
+        // 경로는 찾았는데 끝까지 못 내려간 것이다. 밀린 물체를 손가락이 누를 때 생긴다.
+        // 경로 계획 실패가 아니라 못 잡은 것이므로, 놓쳤을 때처럼 들어 올리고 재시도 여부를 정한다.
+        blocked_ = true;
+        enter(State::kVerifyGrasp);
+      } else if (moveFinished()) {
         gripper_.startClose();
         step_ = Step::kClosing;
       }
@@ -159,13 +165,13 @@ void PickStateMachine::tickVerifyGrasp() {
   if (!moveFinished()) {
     return;
   }
-  if (isHeld()) {
+  if (!blocked_ && isHeld()) {
     enter(State::kTransport);
   } else if (retries_ < config_.max_retries) {
     ++retries_;
     enter(State::kApproach);
   } else {
-    fail(FailureReason::kGraspMissed, "not_held_after_lift");
+    fail(FailureReason::kGraspMissed, blocked_ ? "blocked_on_descent" : "not_held_after_lift");
   }
 }
 

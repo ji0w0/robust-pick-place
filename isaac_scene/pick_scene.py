@@ -39,8 +39,10 @@ app.update()
 
 import rclpy  # noqa: E402
 from geometry_msgs.msg import PoseStamped  # noqa: E402
+from rcl_interfaces.msg import SetParametersResult  # noqa: E402
 
 FRANKA = "/World/Franka"
+CUBE_MATERIAL = "/World/Materials/cube"
 BASE_FRAME = "panda_link0"
 RENDER_HZ = 60
 
@@ -76,8 +78,15 @@ def add_franka(stage):
 
 def add_objects(world):
     material = PhysicsMaterial(
-        "/World/Materials/cube", static_friction=FRICTION, dynamic_friction=FRICTION, restitution=0.0
+        "/World/Materials/scene", static_friction=FRICTION, dynamic_friction=FRICTION, restitution=0.0
     )
+    # 큐브만 따로 둔다. 실험에서 큐브 마찰을 바꿀 때 테이블과 상자까지 바뀌면 안 된다.
+    cube_material = PhysicsMaterial(
+        CUBE_MATERIAL, static_friction=FRICTION, dynamic_friction=FRICTION, restitution=0.0
+    )
+    # 기본 방식은 두 물체의 평균이다. 손가락이 0.5(기본값)라 큐브를 0으로 낮춰도 0.25가 남아
+    # 미끄러지지 않는다. 작은 쪽을 쓰게 해야 큐브 마찰 계수가 그대로 실험 조건이 된다.
+    PhysxSchema.PhysxMaterialAPI.Apply(cube_material.prim).CreateFrictionCombineModeAttr().Set("min")
 
     def fixed(name, center, size, color):
         world.scene.add(
@@ -104,7 +113,7 @@ def add_objects(world):
         DynamicCuboid(
             "/World/Cube", name="cube", position=np.array([x, y, CUBE_SIZE / 2]),
             orientation=np.array([np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]),  # w, x, y, z
-            size=CUBE_SIZE, mass=CUBE_MASS, color=np.array([0.85, 0.15, 0.10]), physics_material=material,
+            size=CUBE_SIZE, mass=CUBE_MASS, color=np.array([0.85, 0.15, 0.10]), physics_material=cube_material,
         )
     )
 
@@ -155,6 +164,9 @@ class CubeTopics:
     """큐브 중심의 정답 위치를 /cube_pose로 내보낸다. 카메라 인식이 아니라 시뮬레이터 값이다.
 
     /set_cube_pose를 받으면 큐브를 그 자리에 다시 놓는다. 장면을 껐다 켜지 않고 반복 실험하기 위해서다.
+    나머지 방해는 노드 파라미터로 받는다. 토픽과 달리 적용됐는지 답이 오고, 지금 값을 읽을 수 있다.
+      cube_friction      큐브 마찰 계수
+      publish_cube_pose  false면 /cube_pose를 끊는다. 인식이 끊긴 상황을 만들 때 쓴다.
     """
 
     def __init__(self, cube, world):
@@ -163,6 +175,22 @@ class CubeTopics:
         self.publisher = self.node.create_publisher(PoseStamped, "cube_pose", 10)
         self.node.create_subscription(PoseStamped, "set_cube_pose", self.reset, 1)
         self.cube, self.world = cube, world
+        self.publishing = True
+        self.node.declare_parameter("cube_friction", FRICTION)
+        self.node.declare_parameter("publish_cube_pose", True)
+        self.node.add_on_set_parameters_callback(self.on_parameters)
+
+    def on_parameters(self, parameters):
+        for parameter in parameters:
+            if parameter.name == "cube_friction":
+                if not 0.0 <= parameter.value < float("inf"):
+                    return SetParametersResult(successful=False, reason="마찰 계수는 0 이상")
+                material = UsdPhysics.MaterialAPI(omni.usd.get_context().get_stage().GetPrimAtPath(CUBE_MATERIAL))
+                material.GetStaticFrictionAttr().Set(parameter.value)
+                material.GetDynamicFrictionAttr().Set(parameter.value)
+            elif parameter.name == "publish_cube_pose":
+                self.publishing = parameter.value
+        return SetParametersResult(successful=True)
 
     def reset(self, message):
         p, q = message.pose.position, message.pose.orientation
@@ -173,7 +201,8 @@ class CubeTopics:
 
     def step(self):
         rclpy.spin_once(self.node, timeout_sec=0.0)
-        self.publish()
+        if self.publishing:
+            self.publish()
 
     def publish(self):
         position, (w, x, y, z) = self.cube.get_world_pose()

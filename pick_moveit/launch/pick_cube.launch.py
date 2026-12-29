@@ -23,6 +23,9 @@ def generate_launch_description():
             DeclareLaunchArgument("velocity_scale", default_value="0.3"),
             DeclareLaunchArgument("trials", default_value="5"),
             DeclareLaunchArgument("controller", default_value="A", description="A, B, C"),
+            DeclareLaunchArgument("disturbance", default_value="none", description="disturbance.hpp 참고"),
+            DeclareLaunchArgument("push_distance", default_value="0.05", description="[m]"),
+            DeclareLaunchArgument("slip_friction", default_value="0.02"),
             DeclareLaunchArgument("csv", default_value="pick_cube.csv"),
             Node(
                 package="pick_moveit",
@@ -44,6 +47,13 @@ def generate_launch_description():
                         "trials": ParameterValue(LaunchConfiguration("trials"), value_type=int),
                         "controller": ParameterValue(
                             LaunchConfiguration("controller"), value_type=str
+                        ),
+                        "disturbance": LaunchConfiguration("disturbance"),
+                        "push_distance": ParameterValue(
+                            LaunchConfiguration("push_distance"), value_type=float
+                        ),
+                        "slip_friction": ParameterValue(
+                            LaunchConfiguration("slip_friction"), value_type=float
                         ),
                         "csv": LaunchConfiguration("csv"),
                     }

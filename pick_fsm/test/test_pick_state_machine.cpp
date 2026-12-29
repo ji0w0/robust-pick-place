@@ -194,6 +194,24 @@ void correctionsAreBounded() {
   CHECK(r.result.corrections == 3);
 }
 
+// 이동 순서: 1 접근, 2 내려가기. 재확인에서 위치를 고치지 않으면 B, C도 같다.
+void blockedDescentIsMissedGrasp() {
+  Scenario s;
+  s.fail_execution = 2;
+  const Run b = run(ControllerConfig::B(), s);
+  CHECK(failedWith(b, FailureReason::kGraspMissed, State::kVerifyGrasp));
+  CHECK(b.result.detail == "blocked_on_descent");
+  CHECK(b.moves == 3);  // 누른 채로 끝내지 않고 들어 올린다.
+}
+
+void controllerCRetriesAfterBlockedDescent() {
+  Scenario s;
+  s.fail_execution = 2;
+  const Run c = run(ControllerConfig::C(), s);
+  CHECK(c.result.success);
+  CHECK(c.result.retries == 1);
+}
+
 void machineCanBeReused() {
   FakeWorld world;
   PickStateMachine machine(world, world, world, world, ControllerConfig::A());
@@ -228,6 +246,8 @@ int main() {
       {"원인 4: 시간 초과", timeoutWhenMotionHangs},
       {"실패 원인 이름이 결과 CSV와 같음", failureNamesMatchCsv},
       {"실행 실패는 detail로 구분", executionFailureIsRecordedSeparately},
+      {"내려가다 막히면 못 잡음", blockedDescentIsMissedGrasp},
+      {"C: 내려가다 막혀도 재시도로 성공", controllerCRetriesAfterBlockedDescent},
       {"놓은 뒤 목표 밖이면 떨어뜨림", droppedWhenObjectEndsOutsidePlaceArea},
       {"물체 위치를 못 받으면 시간 초과", timeoutWhenObjectIsNeverSeen},
       {"계속 밀려도 수정은 3회까지", correctionsAreBounded},

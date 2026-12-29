@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "pick_moveit/disturbance.hpp"
 #include "pick_moveit/settle_detector.hpp"
 #include "pick_moveit/tcp_geometry.hpp"
 
@@ -87,4 +88,31 @@ TEST(CubeGraspYaw, WorksWhenCubeRolledOntoAnotherFace) {
   const Eigen::Quaterniond q(Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ()) *
                              Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitY()));
   EXPECT_NEAR(pick_moveit::cubeGraspYaw(q), 0.3, 1e-6);
+}
+
+TEST(Disturbance, FiresOnlyInItsOwnPhase) {
+  using pick_fsm::State;
+  const pick_moveit::DisturbanceTrigger trigger;
+  const Pose cube{0.45, 0.0, 0.025, 0.0};
+  const Pose above{0.45, 0.0, 0.145, 0.0};
+  const Pose far{0.31, 0.0, 0.49, 0.0};
+  const auto ready = [&](Disturbance kind, State state, const Pose& tcp, double width) {
+    return trigger.ready(kind, state, tcp, cube, 0.12, width);
+  };
+  EXPECT_FALSE(ready(Disturbance::kPushApproach, State::kApproach, far, 0.08));
+  EXPECT_TRUE(ready(Disturbance::kPushApproach, State::kApproach, above, 0.08));
+  EXPECT_FALSE(ready(Disturbance::kPushDescent, State::kRecheck, above, 0.08));
+  EXPECT_TRUE(ready(Disturbance::kPushDescent, State::kGrasp, above, 0.08));
+  EXPECT_FALSE(ready(Disturbance::kDrop, State::kTransport, above, 0.05));
+  EXPECT_TRUE(ready(Disturbance::kDrop, State::kTransport, {0.50, -0.2, 0.145, 0.0}, 0.05));
+  EXPECT_FALSE(ready(Disturbance::kPlaceAway, State::kPlace, above, 0.05));
+  EXPECT_TRUE(ready(Disturbance::kPlaceAway, State::kPlace, above, 0.08));
+  EXPECT_FALSE(ready(Disturbance::kNone, State::kApproach, above, 0.08));
+}
+
+TEST(Disturbance, PushMovesByDistanceInDirection) {
+  const Pose moved = pushed({0.45, 0.0, 0.025, 0.3}, 0.05, 90.0);
+  EXPECT_NEAR(moved.x, 0.45, 1e-9);
+  EXPECT_NEAR(moved.y, 0.05, 1e-9);
+  EXPECT_NEAR(moved.yaw, 0.3, 1e-9);
 }

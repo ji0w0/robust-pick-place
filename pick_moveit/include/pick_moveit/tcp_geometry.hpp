@@ -38,6 +38,16 @@ inline double tilt(const Eigen::Isometry3d& tcp) {
 
 inline double angleDifference(double a, double b) { return std::remainder(a - b, 2.0 * M_PI); }
 
+// 큐브를 집을 yaw. 큐브는 90도마다 같은 모양이라 손목을 가장 적게 돌리는 -45~45도로 접는다.
+// 큐브가 굴러 다른 면으로 놓여도 되게, 위를 보는 축을 뺀 나머지 축에서 방향을 읽는다.
+inline double cubeGraspYaw(const Eigen::Quaterniond& orientation) {
+  const Eigen::Matrix3d r = orientation.normalized().toRotationMatrix();
+  int up = 0;
+  r.row(2).cwiseAbs().maxCoeff(&up);
+  const Eigen::Vector3d side = r.col((up + 1) % 3);
+  return std::remainder(std::atan2(side.y(), side.x()), M_PI / 2.0);
+}
+
 // 짧은 수직 이동이면 직선으로 가야 한다. 일반 경로는 옆으로 돌아오다 물체를 칠 수 있다.
 inline bool isVerticalMove(const pick_fsm::Pose& from, const pick_fsm::Pose& to) {
   return pick_fsm::horizontalDistance(from, to) < 0.01 && std::abs(to.z - from.z) < 0.25 &&

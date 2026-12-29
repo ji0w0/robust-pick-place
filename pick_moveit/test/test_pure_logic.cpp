@@ -71,3 +71,20 @@ TEST(SettleDetector, SimulationRestartDoesNotStickSettled) {
   detector.add(0.0, 0.08);
   EXPECT_FALSE(detector.settled());
 }
+
+TEST(CubeGraspYaw, FoldsToNearestFace) {
+  const auto yaw = [](double degrees) {
+    const Eigen::Quaterniond q(Eigen::AngleAxisd(degrees * M_PI / 180, Eigen::Vector3d::UnitZ()));
+    return pick_moveit::cubeGraspYaw(q) * 180 / M_PI;
+  };
+  EXPECT_NEAR(yaw(0), 0, 1e-6);
+  EXPECT_NEAR(yaw(30), 30, 1e-6);
+  EXPECT_NEAR(yaw(100), 10, 1e-6);
+  EXPECT_NEAR(yaw(-170), 10, 1e-6);
+}
+
+TEST(CubeGraspYaw, WorksWhenCubeRolledOntoAnotherFace) {
+  const Eigen::Quaterniond q(Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ()) *
+                             Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitY()));
+  EXPECT_NEAR(pick_moveit::cubeGraspYaw(q), 0.3, 1e-6);
+}

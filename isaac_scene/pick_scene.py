@@ -151,14 +151,29 @@ def add_ros_graph():
     )
 
 
-class CubePublisher:
-    """큐브 중심의 정답 위치를 /cube_pose로 내보낸다. 카메라 인식이 아니라 시뮬레이터 값이다."""
+class CubeTopics:
+    """큐브 중심의 정답 위치를 /cube_pose로 내보낸다. 카메라 인식이 아니라 시뮬레이터 값이다.
+
+    /set_cube_pose를 받으면 큐브를 그 자리에 다시 놓는다. 장면을 껐다 켜지 않고 반복 실험하기 위해서다.
+    """
 
     def __init__(self, cube, world):
         rclpy.init()
         self.node = rclpy.create_node("pick_scene")
         self.publisher = self.node.create_publisher(PoseStamped, "cube_pose", 10)
+        self.node.create_subscription(PoseStamped, "set_cube_pose", self.reset, 1)
         self.cube, self.world = cube, world
+
+    def reset(self, message):
+        p, q = message.pose.position, message.pose.orientation
+        self.cube.set_world_pose(np.array([p.x, p.y, p.z]), np.array([q.w, q.x, q.y, q.z]))
+        # 속도가 남으면 놓자마자 미끄러진다.
+        self.cube.set_linear_velocity(np.zeros(3))
+        self.cube.set_angular_velocity(np.zeros(3))
+
+    def step(self):
+        rclpy.spin_once(self.node, timeout_sec=0.0)
+        self.publish()
 
     def publish(self):
         position, (w, x, y, z) = self.cube.get_world_pose()
@@ -183,15 +198,15 @@ def main():
     add_ros_graph()
     set_camera_view(eye=[1.5, 0.9, 0.8], target=[0.35, -0.1, 0.15], camera_prim_path="/OmniverseKit_Persp")
     world.reset()
-    publisher = CubePublisher(cube, world) if cube else None
+    topics = CubeTopics(cube, world) if cube else None
     print("pick_scene ready", flush=True)
 
     # 실제 시간보다 빨리 돌면 MoveIt의 계산 시간이 시뮬레이션에서 길어 보인다.
     next_tick = time.monotonic()
     while app.is_running():
         world.step(render=True)
-        if publisher and world.is_playing():
-            publisher.publish()
+        if topics and world.is_playing():
+            topics.step()
         next_tick = max(next_tick + 1 / RENDER_HZ, time.monotonic() - 0.1)
         time.sleep(max(0.0, next_tick - time.monotonic()))
     app.close()

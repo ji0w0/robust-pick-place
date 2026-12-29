@@ -6,11 +6,11 @@
 #include <functional>
 #include <thread>
 
-#include <moveit/planning_scene_interface/planning_scene_interface.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include "pick_moveit/moveit_arm.hpp"
 #include "pick_moveit/panda_gripper.hpp"
+#include "pick_moveit/planning_scene.hpp"
 #include "pick_moveit/tcp_geometry.hpp"
 
 using namespace std::chrono_literals;
@@ -142,23 +142,6 @@ class Check {
   int total_{0};
 };
 
-// MoveIt은 Isaac Sim의 책상을 모른다. 알려 주지 않으면 책상을 뚫는 경로도 통과한다.
-void addTable(const std::string& frame) {
-  moveit_msgs::msg::CollisionObject table;
-  table.header.frame_id = frame;
-  table.id = "table";
-  shape_msgs::msg::SolidPrimitive box;
-  box.type = box.BOX;
-  box.dimensions = {2.0, 2.0, 0.05};
-  geometry_msgs::msg::Pose pose;
-  pose.position.z = -0.035;  // 윗면을 베이스보다 1 cm 낮춰 로봇 받침과 겹치지 않게 한다.
-  pose.orientation.w = 1.0;
-  table.primitives.push_back(box);
-  table.primitive_poses.push_back(pose);
-  table.operation = table.ADD;
-  moveit::planning_interface::PlanningSceneInterface().applyCollisionObject(table);
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -189,7 +172,7 @@ int main(int argc, char** argv) {
     if (!arm.measuredTcp()) {
       RCLCPP_ERROR(node->get_logger(), "관절값이 오지 않음. Isaac Sim이 Play 상태인지 확인하세요.");
     } else {
-      addTable("panda_link0");
+      pick_moveit::addTable("panda_link0");
       if (check.ready()) {
         // 나중에 큐브를 집고 놓을 영역. 모두 책상에서 20 cm 이상 떨어져 있다.
         const std::vector<Pose> targets = {

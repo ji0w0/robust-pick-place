@@ -1,6 +1,6 @@
 # MoveIt 2 어댑터 (ROS 2 Jazzy, C++17)
 
-상태 머신(`pick_fsm`)의 `IArm`, `IGripper`를 MoveIt 2와 Isaac Sim에 연결합니다. 상태 머신과 합쳐서 큐브를 집는 실행은 아직 하지 않았습니다.
+상태 머신(`pick_fsm`)의 인터페이스 4개를 MoveIt 2와 Isaac Sim에 연결하고, 큐브 1개를 집어 상자로 옮깁니다.
 
 ## 실행
 
@@ -11,12 +11,27 @@ source /opt/ros/jazzy/setup.bash
 source ~/IsaacSim-ros_workspaces/jazzy_ws/install/local_setup.bash
 colcon build --packages-select pick_moveit
 source install/local_setup.bash
-ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv
+ros2 launch pick_moveit pick_cube.launch.py csv:=pick_cube.csv        # 큐브 집기 5회
+ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv  # 팔과 집게 점검
 ```
+
+`pick_cube`는 시작 자세로 돌아가고 큐브를 처음 위치에 다시 놓은 뒤 집기를 반복합니다. `trials:=횟수`, `controller:=A|B|C`로 바꿀 수 있습니다. 5회에 약 1분 30초 걸립니다.
 
 `motion_check`는 위치 10곳, 수직 왕복 3번, 집게 여닫기 3번, 이동 중 정지 3번을 실행하고 측정값을 CSV로 남깁니다. 약 1분 걸립니다.
 
-## 측정 결과 (2026-12-29, 표는 설정마다 1회 실행)
+## 큐브 1개 집기 결과 (2026-12-30)
+
+제어기 A(재확인과 재시도 없음)로, 방해 없이 큐브를 늘 같은 위치에서 집었습니다.
+
+| 실행 | 성공 | 1회 시간 (시뮬레이션) | 놓은 위치 오차 |
+| --- | --- | --- | --- |
+| 창 없이 ([CSV](results/pick_cube_2026-12-30_headless.csv)) | 5 / 5 | 14.2~14.3초 | 0.23~0.26 mm |
+| 창을 띄우고 ([CSV](results/pick_cube_2026-12-30_window.csv)) | 5 / 5 | 14.1초 | 0.18~0.25 mm |
+| 창을 띄우고 녹화하며 ([CSV](results/pick_cube_2026-12-30_window2.csv)) | 5 / 5 | 14.1~14.2초 | 0.19~0.24 mm |
+
+기본 동작이 되는지 본 점검이고, 성공률 실험이 아닙니다. 위치와 마찰을 바꾸지 않았고 큐브 위치는 시뮬레이터의 정답을 썼습니다. 오차는 상자 중심에서 큐브 중심까지의 수평 거리입니다.
+
+## 팔과 집게 점검 결과 (2026-12-29, 표는 설정마다 1회 실행)
 
 관절 구동 설정을 바꾸기 전([CSV](results/motion_check_2026-12-29_asset_drives.csv))과 바꾼 뒤([CSV](results/motion_check_2026-12-29_pick_scene.csv))입니다. 오차는 응답이 아니라 측정한 관절값으로 계산했습니다. 관절값에서 계산한 위치이므로 카메라 등으로 따로 잰 값은 아닙니다.
 
@@ -42,6 +57,12 @@ ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv
 **위치 하나에서 `panda_joint1`이 튀었다 (해결).** 7번째 위치(`pose,6`)는 실행할 때마다 1번 관절이 0.27 rad 지나쳐 도착하지 못했습니다. 관절 구동이 약해서가 아니라 물리 계산이 수렴하지 못한 것이었습니다. 관절에 모터 관성(armature)을 넣어 없앴습니다. 비교 실험은 [isaac_scene/README.md](../isaac_scene/README.md)에 있습니다.
 
 ## 설계 이유
+
+**왜 성공을 두 번 판정하나?** 상태 머신은 큐브가 목표에서 5 cm 안에 있는지만 봅니다. `pick_cube`는 큐브가 바닥에 놓인 채 상자 안에 있는지를 따로 재서, 둘 다 맞아야 성공으로 셉니다.
+
+**왜 큐브의 회전을 -45~45도로 접나?** 큐브는 90도마다 모양이 같습니다. 접지 않으면 100도 돌아간 큐브를 집으려고 손목을 100도 돌립니다.
+
+**왜 0.5초 넘은 큐브 위치는 버리나?** 토픽이 끊겼을 때 옛 위치로 내려가면 빈 곳을 집습니다. 위치가 다시 올 때까지 기다리고, 계속 안 오면 60초 시간 초과로 끝납니다. 0.5초는 [추측]입니다.
 
 **왜 작업 스레드를 두었나?** MoveIt의 계획과 실행은 끝날 때까지 기다립니다. 상태 머신의 `tick()`이 막히면 시간 초과나 떨어뜨림을 볼 수 없습니다.
 

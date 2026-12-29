@@ -1,6 +1,6 @@
 # 재확인과 재시도 상태 머신 (C++17 초안)
 
-집기 직전에 물체가 밀리거나 미끄러워도 다시 확인하고 재시도하는 로봇팔 제어 로직입니다. ROS 2, MoveIt 2, Isaac Sim 없이 빌드하고 테스트할 수 있습니다. 실제 로봇이나 Isaac Sim에는 아직 연결하지 않았습니다.
+집기 직전에 물체가 밀리거나 미끄러워도 다시 확인하고 재시도하는 로봇팔 제어 로직입니다. ROS 2, MoveIt 2, Isaac Sim 없이 빌드하고 테스트할 수 있습니다. Isaac Sim에는 [pick_moveit](../pick_moveit/README.md)으로 연결했고, 실제 로봇에는 연결하지 않았습니다.
 
 ## 빌드와 테스트
 
@@ -81,7 +81,7 @@ stateDiagram-v2
 
 ## ROS 2와 MoveIt 2를 붙일 위치
 
-`src/`와 `include/`는 고치지 않고, 인터페이스 4개를 별도 ROS 2 패키지에서 구현합니다. `IArm`과 `IGripper`는 [pick_moveit](../pick_moveit/README.md)에 만들었고, `IObjectTracker`와 `IClock`은 아직 계획입니다.
+`src/`와 `include/`는 고치지 않고, 인터페이스 4개를 별도 ROS 2 패키지에서 구현합니다. 네 개 모두 [pick_moveit](../pick_moveit/README.md)에 있습니다.
 
 | 인터페이스 | 붙일 것 | 주의할 점 |
 | --- | --- | --- |

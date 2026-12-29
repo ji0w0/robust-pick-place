@@ -23,6 +23,8 @@ class PandaGripper : public pick_fsm::IGripper {
   void startClose() override { command(0.0); }
   bool settled() const override;
   double width() const override;
+  // 액션 서버와 연결됐는지. 연결되기 전에 보낸 명령은 사라지므로 시작할 때 한 번 확인한다.
+  bool connected() const { return client_->action_server_is_ready(); }
 
  private:
   using GripperCommand = control_msgs::action::GripperCommand;

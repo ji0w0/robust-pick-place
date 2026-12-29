@@ -30,7 +30,12 @@ ament_target_dependencies(pick_moveit PUBLIC
 add_executable(motion_check src/motion_check.cpp)
 target_link_libraries(motion_check PRIVATE pick_moveit)
 
-install(TARGETS motion_check DESTINATION lib/${PROJECT_NAME})
+# 상태 머신 소스는 pick_fsm에 있는 것을 그대로 컴파일한다. 복사본을 두면 테스트한 코드와 달라질 수 있다.
+add_executable(pick_cube src/pick_cube.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../pick_fsm/src/pick_state_machine.cpp)
+target_link_libraries(pick_cube PRIVATE pick_moveit)
+
+install(TARGETS motion_check pick_cube DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)

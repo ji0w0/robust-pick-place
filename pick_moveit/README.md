@@ -16,7 +16,7 @@ ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv
 
 `motion_check`는 위치 10곳, 수직 왕복 3번, 집게 여닫기 3번, 이동 중 정지 3번을 실행하고 측정값을 CSV로 남깁니다. 약 1분 걸립니다.
 
-## 측정 결과 (2026-12-29, 설정마다 1회 실행)
+## 측정 결과 (2026-12-29, 표는 설정마다 1회 실행)
 
 관절 구동 설정을 바꾸기 전([CSV](results/motion_check_2026-12-29_asset_drives.csv))과 바꾼 뒤([CSV](results/motion_check_2026-12-29_pick_scene.csv))입니다. 오차는 응답이 아니라 측정한 관절값으로 계산했습니다. 관절값에서 계산한 위치이므로 카메라 등으로 따로 잰 값은 아닙니다.
 
@@ -29,7 +29,7 @@ ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv
 | 이동 중 정지, 정지 명령 뒤 움직인 거리 | 3 / 3, 2.2~2.9 mm | 3 / 3, 0.3 mm |
 | 기본 자세로 이동 | 2 / 2 | 2 / 2 |
 
-물체가 없는 장면에서도 바꾼 뒤 27개가 모두 통과했습니다([CSV](results/motion_check_2026-12-29_robot_only.csv)). 3일차에 MoveIt 예제 장면에서 잰 [원본](results/motion_check_2026-12-29.csv)도 26 / 27이었습니다.
+작업 장면을 창으로 띄우고 3번 더 실행했을 때도 매번 27개가 모두 통과했고, 위치 오차는 최대 0.49 mm였습니다(`results/motion_check_2026-12-29_pick_scene_window1~3.csv`). 물체가 없는 장면에서도 바꾼 뒤 27개가 모두 통과했습니다([CSV](results/motion_check_2026-12-29_robot_only.csv)). 3일차에 MoveIt 예제 장면에서 잰 [원본](results/motion_check_2026-12-29.csv)도 26 / 27이었습니다.
 
 통과 기준은 위치 오차 10 mm입니다. 8 cm로 연 집게와 5 cm 큐브의 여유가 한쪽 15 mm라서 그보다 작게 잡았습니다. 처음에는 5 mm였는데 첫 실행 뒤에 바꿨습니다. 위 표에서 통과한 이동은 모두 5 mm 안에 들어옵니다.
 

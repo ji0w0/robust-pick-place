@@ -29,3 +29,4 @@ jobs:
           python3 experiment/make_run_list.py
           git diff --exit-code -- experiment/run_list.csv
       - run: python3 experiment/experiment_log.py check
+      - run: python3 -m unittest discover experiment

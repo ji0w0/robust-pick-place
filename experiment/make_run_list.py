@@ -6,8 +6,8 @@
 
 본 실험과 섞이면 안 되는 예비 실험은 조건 파일, 회차 번호, 출력 파일을 따로 준다.
 
-    python3 make_run_list.py --conditions slip_sweep_conditions.csv --controllers A \
-        --pose-source sim --first-trial 51 --trials 10 --out slip_sweep_run_list.csv
+    python3 make_run_list.py --conditions slip/sweep_conditions.csv --controllers A \
+        --pose-source sim --first-trial 51 --trials 4 --out slip/sweep_run_list.csv
 """
 import argparse
 import csv

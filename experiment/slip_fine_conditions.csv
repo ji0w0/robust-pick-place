@@ -1,0 +1,5 @@
+condition,label_ko,disturbance,level,push_distance_cm,friction_coeff
+slip_0.26,마찰 0.26,slip,,0,0.26
+slip_0.27,마찰 0.27,slip,,0,0.27
+slip_0.28,마찰 0.28,slip,,0,0.28
+slip_0.29,마찰 0.29,slip,,0,0.29

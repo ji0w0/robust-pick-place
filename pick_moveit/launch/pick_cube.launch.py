@@ -25,7 +25,11 @@ def generate_launch_description():
             DeclareLaunchArgument("controller", default_value="A", description="A, B, C"),
             DeclareLaunchArgument("disturbance", default_value="none", description="disturbance.hpp 참고"),
             DeclareLaunchArgument("push_distance", default_value="0.05", description="[m]"),
+            DeclareLaunchArgument("push_direction", default_value="-1.0", description="[도] 음수면 90도씩 돌림"),
             DeclareLaunchArgument("slip_friction", default_value="0.02"),
+            DeclareLaunchArgument("cube_x", default_value="0.45", description="[m]"),
+            DeclareLaunchArgument("cube_y", default_value="0.0", description="[m]"),
+            DeclareLaunchArgument("cube_yaw", default_value="0.0", description="[rad]"),
             DeclareLaunchArgument("csv", default_value="pick_cube.csv"),
             Node(
                 package="pick_moveit",
@@ -52,9 +56,10 @@ def generate_launch_description():
                         "push_distance": ParameterValue(
                             LaunchConfiguration("push_distance"), value_type=float
                         ),
-                        "slip_friction": ParameterValue(
-                            LaunchConfiguration("slip_friction"), value_type=float
-                        ),
+                        **{
+                            name: ParameterValue(LaunchConfiguration(name), value_type=float)
+                            for name in ("slip_friction", "push_direction", "cube_x", "cube_y", "cube_yaw")
+                        },
                         "csv": LaunchConfiguration("csv"),
                     }
                 ],

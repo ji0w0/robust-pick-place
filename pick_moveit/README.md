@@ -15,7 +15,7 @@ ros2 launch pick_moveit pick_cube.launch.py csv:=pick_cube.csv        # 큐브 �
 ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv  # 팔과 집게 점검
 ```
 
-`pick_cube`는 시작 자세로 돌아가고 큐브를 처음 위치에 다시 놓은 뒤 집기를 반복합니다. `trials:=횟수`, `controller:=A|B|C`, `disturbance:=이름`으로 바꿀 수 있습니다. 5회에 약 1분 30초 걸립니다.
+`pick_cube`는 시작 자세로 돌아가고 큐브를 처음 위치에 다시 놓은 뒤 집기를 반복합니다. `trials:=횟수`, `controller:=A|B|C`, `disturbance:=이름`, `cube_x:=`, `cube_y:=`, `cube_yaw:=`로 바꿀 수 있습니다. 많은 회차를 자동으로 돌릴 때는 [실험 관리자](../experiment/README.md#실험-관리자)를 씁니다. 5회에 약 1분 30초 걸립니다.
 
 `motion_check`는 위치 10곳, 수직 왕복 3번, 집게 여닫기 3번, 이동 중 정지 3번을 실행하고 측정값을 CSV로 남깁니다. 약 1분 걸립니다.
 

@@ -9,6 +9,8 @@
 | `run_list.csv` | 실행 목록 1,050행 |
 | `results_template.csv` | 결과 파일의 열 이름만 있는 빈 양식 |
 | `experiment_log.py` | 결과 기록, 이어서 실행, 점검 |
+| `run_experiment.py` | 실험 관리자. 시뮬레이터를 켜고 목록을 차례로 실행 |
+| `test_run_experiment.py` | 시뮬레이터 없이 하는 실험 관리자 테스트 |
 
 ## 사용 순서
 
@@ -19,24 +21,36 @@
 5. **13일차:** 같은 커밋으로 C를 350회 실행합니다. 12일차 이후에는 제어 코드를 바꾸지 않습니다.
 6. 실험이 끝날 때마다 `python3 experiment_log.py check`로 점검합니다.
 
-실험 관리자에는 이렇게 연결합니다. `run_one`은 직접 만들 부분입니다.
+## 실험 관리자
 
-```python
-from experiment_log import ExperimentLog, now
-
-log = ExperimentLog()
-for run in log.pending(controller="A"):      # condition="none"도 지정 가능
-    started = now()
-    outcome = run_one(run)                   # success, task_time_s, retry_count,
-                                             # failure_reason, time_limit_s를 담은 dict
-    log.record(run, started_at=started, code_version=git_hash, **outcome)
+```bash
+python3 experiment/run_experiment.py --controller A --condition none --results results_pilot.csv
 ```
+
+빌드, Isaac Sim과 MoveIt 켜기, 회차마다 초기화와 실행, 기록, 끄기까지 한 번에 합니다. ROS 2를 source하지 않아도 됩니다. 결과 파일의 상대 경로는 이 폴더 기준입니다.
+
+| 옵션 | 뜻 |
+| --- | --- |
+| `--controller`, `--condition` | 실행 목록에서 고르기. 없으면 전부 |
+| `--count N` | 이번에는 N회까지만 |
+| `--window` | Isaac Sim 창 띄우기. 없으면 창 없이 실행 |
+| `--domain-id` | ROS 도메인 번호 (기본 42). 켜 둔 다른 장면과 섞이지 않게 함 |
+
+결과 파일 옆에 `_detail.csv`가 하나 더 생깁니다. 놓은 위치 오차처럼 결과 양식에 없는 측정값이고, `run_id`로 이어집니다. 로그는 `log/`에 남습니다.
+
+**왜 회차마다 제어 프로그램을 새로 켜나?** 앞 회차의 상태가 남지 않고, 프로그램이 죽어도 그 회차만 다시 하면 됩니다. 시뮬레이터는 켜는 데 오래 걸려서 계속 켜 둡니다.
+
+**시뮬레이터가 죽으면?** 그 회차를 `invalid`로 적고 전부 껐다 켠 뒤 다시 합니다. 같은 회차가 3번 무효면 건너뛰고, 무효가 6번 이어지면 환경 문제로 보고 끝냅니다. MoveIt이 죽으면 "경로 계획 실패"로 보이므로, 기록하기 전에 MoveIt이 살아 있는지 확인합니다.
+
+**왜 실행할 때마다 빌드하나?** 결과에 적는 커밋과 실제로 도는 프로그램이 다르면 근거가 되지 않습니다. 커밋하지 않은 수정이 있으면 `code_version` 끝에 `-dirty`가 붙습니다.
+
+**큐브를 놓는 범위**는 x 0.35~0.55 m, y -0.10~0.20 m, 회전 -45~45도입니다. 5 cm 밀려도 목표 상자에 닿지 않게 정했습니다. [추측]
 
 ## 시드
 
 - 시드는 회차(1~50)에만 의존합니다. 같은 회차라면 제어기 A, B, C와 7개 조건이 모두 같은 시드를 씁니다.
 - 큐브 초기 위치와 회전, 밀기 방향은 시드에서 미리 뽑아 목록에 적었습니다. 실행 중에 난수를 뽑으면 재시도하는 C만 난수를 더 써서 값이 어긋날 수 있기 때문입니다.
-- `init_u_x`, `init_u_y`, `init_u_yaw`는 0 이상 1 미만의 비율입니다. 작업 범위가 정해지면 `x = x_min + init_u_x * (x_max - x_min)`처럼 바꿉니다.
+- `init_u_x`, `init_u_y`, `init_u_yaw`는 0 이상 1 미만의 비율입니다. 실험 관리자가 `x = x_min + init_u_x * (x_max - x_min)`으로 바꿉니다.
 - 시드가 같아도 물리 계산과 ROS 2 통신 시점 때문에 움직임이 완전히 같다고 보장할 수는 없습니다. 같은 실행을 몇 번 반복해 결과가 얼마나 달라지는지 7일차에 확인하세요.
 
 ## 결과 열 정의
@@ -71,8 +85,7 @@ A와 B는 재시도하지 않지만, 못 잡음을 구분하려면 파지 여부
 
 - 실행 하나가 끝날 때마다 디스크에 저장하므로, 중단되면 진행 중이던 1회만 다시 합니다.
 - 기록 도중 전원이 꺼져 마지막 줄이 잘리면 그 줄은 `results.csv.torn`으로 옮기고 해당 실행을 다시 합니다.
-- 다시 시작할 때 시뮬레이터 장면도 처음 상태로 초기화하세요.
-- 프로그램은 한 번에 하나만 실행하세요. 동시에 두 개가 기록하는 경우는 막지 않습니다.
+- 실험 관리자는 도메인 번호마다 한 번에 하나만 실행됩니다. 도메인이 다르면 막지 않으므로 같은 결과 파일을 쓰지 마세요.
 
 ```
 python3 experiment_log.py status                # 조건별 진행 상황

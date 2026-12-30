@@ -1,4 +1,4 @@
-// 상태 머신을 실제 어댑터에 연결해, 고정 위치의 큐브 1개를 상자로 옮기는 일을 반복한다.
+// 상태 머신을 실제 어댑터에 연결해, 정한 위치의 큐브 1개를 상자로 옮기는 일을 반복한다.
 // disturbance를 정하면 회차마다 한 번 방해를 준다.
 // 상태 머신의 판정과 별개로 큐브의 최대 높이와 최종 위치를 재서 CSV에 남긴다.
 #include <chrono>
@@ -26,7 +26,6 @@ namespace {
 
 // isaac_scene/pick_scene.py와 같은 값이어야 한다.
 constexpr double kCubeHalf = 0.025;
-constexpr Pose kCubeStart{0.45, 0.0, kCubeHalf, 0.0};
 constexpr Pose kBoxCenter{0.50, -0.35, kCubeHalf, 0.0};
 constexpr double kBoxInnerHalf = 0.075;
 constexpr double kFriction = 0.8;
@@ -48,12 +47,16 @@ class Runner {
         csv_(node->get_parameter("csv").as_string()),
         disturbance_name_(node->get_parameter("disturbance").as_string()),
         disturbance_(*pick_moveit::parseDisturbance(disturbance_name_)),
-        cube_start_(disturbance_ == Disturbance::kUnreachable ? kUnreachableStart : kCubeStart) {
+        cube_start_(disturbance_ == Disturbance::kUnreachable
+                        ? kUnreachableStart
+                        : Pose{node->get_parameter("cube_x").as_double(),
+                               node->get_parameter("cube_y").as_double(), kCubeHalf,
+                               node->get_parameter("cube_yaw").as_double()}) {
     scene_ = std::make_shared<rclcpp::AsyncParametersClient>(node, "pick_scene");
     reset_pub_ = node->create_publisher<geometry_msgs::msg::PoseStamped>("set_cube_pose", 1);
     csv_ << "trial,controller,success,in_box,failure_reason,failed_in,detail,retries,corrections,"
             "sim_seconds,held_width_mm,held_offset_mm,place_error_mm,final_x,final_y,final_z,"
-            "disturbance,push_deg,disturbed_at,max_cube_z\n";
+            "disturbance,push_deg,disturbed_at,max_cube_z,time_limit_s\n";
   }
 
   // 매번 같은 관절 자세와 같은 큐브 위치에서 시작한다. 실패하면 이 회차를 시작하지 않는다.
@@ -73,7 +76,9 @@ class Runner {
     double placed_since = -1.0;
     const bool placed = waitUntil([&] {
       const auto cube = tracker_.objectPose();
-      if (!cube || pick_fsm::distance(*cube, cube_start_) > 0.002) {
+      // 큐브는 90도마다 같은 모양이라 그 나머지만 비교한다.
+      if (!cube || pick_fsm::distance(*cube, cube_start_) > 0.002 ||
+          std::abs(std::remainder(cube->yaw - cube_start_.yaw, M_PI / 2)) > 0.01) {
         placed_since = -1.0;
         if (++polls_ % 20 == 0) sendCube(cube_start_);
         return false;
@@ -93,8 +98,8 @@ class Runner {
     std::size_t logged = 0;
     double held_width = NAN, held_offset = NAN, disturbed_at = NAN, max_cube_z = NAN;
     const double start = clock_.now();
-    // 방향은 회차마다 90도씩 돌린다. 큐브의 옆면과 손가락 쪽을 모두 겪게 하려는 것이다.
-    const double push_deg = 90.0 * ((index - 1) % 4);
+    // 방향을 정하지 않으면 회차마다 90도씩 돌린다. 큐브의 옆면과 손가락 쪽을 모두 겪게 하려는 것이다.
+    const double push_deg = push_direction_ >= 0.0 ? push_direction_ : 90.0 * ((index - 1) % 4);
     waitUntil([&] {
       machine.tick();
       for (; logged < machine.transitions().size(); ++logged) {
@@ -124,15 +129,17 @@ class Runner {
     const bool in_box = r.success && cube && insideBox(*cube);
     const Pose at = cube.value_or(Pose{NAN, NAN, NAN, NAN});
     const bool push = disturbance_ == Disturbance::kPushApproach || disturbance_ == Disturbance::kPushDescent;
+    char push_text[16] = "";
+    if (push) std::snprintf(push_text, sizeof push_text, "%.3f", push_deg);
     char line[400];
     std::snprintf(line, sizeof line,
-                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f",
+                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f,%.0f",
                   index, controller_.c_str(), r.success, in_box, toString(r.failure),
                   r.success ? "" : toString(r.failed_in), r.detail.c_str(), r.retries, r.corrections,
                   r.duration, held_width, held_offset,
                   pick_fsm::horizontalDistance(at, kBoxCenter) * 1e3, at.x, at.y, at.z,
-                  disturbance_name_.c_str(), push ? std::to_string(int(push_deg)).c_str() : "",
-                  disturbed_at, max_cube_z);
+                  disturbance_name_.c_str(), push_text, disturbed_at, max_cube_z,
+                  pick_fsm::Params{}.trial_timeout);
     csv_ << line << std::endl;
     RCLCPP_INFO(node_->get_logger(), "%s", line);
     return in_box;
@@ -200,6 +207,7 @@ class Runner {
   Disturbance disturbance_;
   Pose cube_start_;
   pick_moveit::DisturbanceTrigger trigger_;
+  double push_direction_{node_->get_parameter("push_direction").as_double()};  // [도] 음수면 정하지 않음
   double push_distance_{node_->get_parameter("push_distance").as_double()};
   double slip_friction_{node_->get_parameter("slip_friction").as_double()};
   rclcpp::AsyncParametersClient::SharedPtr scene_;
@@ -219,6 +227,11 @@ int main(int argc, char** argv) {
   node->declare_parameter("trials", 5);
   node->declare_parameter("disturbance", "none");
   node->declare_parameter("push_distance", 0.05);
+  node->declare_parameter("push_direction", -1.0);
+  // 실험 관리자가 회차마다 다르게 준다. 난수를 여기서 뽑으면 A, B, C가 다른 배치를 받을 수 있다.
+  node->declare_parameter("cube_x", 0.45);
+  node->declare_parameter("cube_y", 0.0);
+  node->declare_parameter("cube_yaw", 0.0);
   node->declare_parameter("slip_friction", 0.02);
 
   const std::string controller = node->get_parameter("controller").as_string();

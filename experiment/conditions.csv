@@ -1,8 +1,5 @@
 condition,label_ko,disturbance,level,push_distance_cm,friction_coeff
 none,방해 없음,none,,0,
-push_1cm,밀기 1 cm,push,1cm,1,
 push_3cm,밀기 3 cm,push,3cm,3,
 push_5cm,밀기 5 cm,push,5cm,5,
-slip_low,미끄러움 약,slip,low,0,
-slip_mid,미끄러움 중,slip,mid,0,
-slip_high,미끄러움 강,slip,high,0,
+slip,미끄러움,slip,,0,

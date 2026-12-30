@@ -28,8 +28,9 @@ FAILURE_REASONS = {
     "dropped": "떨어뜨림",
     "timeout": "시간 초과",
 }
-MAX_RETRIES = {"A": 0, "B": 0, "C": 2}
-COPIED = ["run_id", "condition", "controller", "trial", "seed",
+# R의 재시도는 0으로 적는다. 다시 집더라도 규칙이 아니라 학습한 동작 안에서 일어나 셀 수 없다. [추측]
+MAX_RETRIES = {"A": 0, "B": 0, "C": 2, "R": 0}
+COPIED = ["run_id", "condition", "controller", "pose_source", "trial", "seed",
           "push_distance_cm", "push_direction_deg", "friction_coeff"]
 FIELDS = COPIED + ["status", "success", "task_time_s", "retry_count",
                    "failure_reason", "time_limit_s", "started_at", "ended_at",
@@ -94,12 +95,13 @@ class ExperimentLog:
     def done(self):
         return {r["run_id"] for r in self.rows() if r["status"] == "completed"}
 
-    def pending(self, controller=None, condition=None, include_tbd=False):
+    def pending(self, controller=None, condition=None, include_tbd=False, pose_source=None):
         done = self.done()
         return [r for r in self.runs
                 if r["run_id"] not in done
                 and (controller is None or r["controller"] == controller)
                 and (condition is None or r["condition"] == condition)
+                and (pose_source is None or r["pose_source"] == pose_source)
                 and (include_tbd or r["friction_status"] != "TBD")]
 
     def record(self, run, *, status="completed", success="", task_time_s="",
@@ -123,6 +125,7 @@ class ExperimentLog:
         if status == "completed" and run["run_id"] in self.done():
             raise ValueError(f"{run['run_id']}: 이미 완료된 실행")
         self._repair_tail()
+        self._check_header()
         new = not self.path.exists() or self.path.stat().st_size == 0
         with open(self.path, "a", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, FIELDS, lineterminator="\n")
@@ -131,6 +134,13 @@ class ExperimentLog:
             writer.writerow(row)
             f.flush()
             os.fsync(f.fileno())
+
+    def _check_header(self):
+        """열이 다른 옛 파일에 이어 쓰면 값이 한 칸씩 밀리므로 막는다."""
+        if self.path.exists() and self.path.stat().st_size:
+            with open(self.path, newline="", encoding="utf-8-sig") as f:
+                if next(csv.reader(f)) != FIELDS:
+                    raise ValueError(f"{self.path}: 열이 지금 양식과 다름. 다른 결과 파일을 쓰세요")
 
     def _repair_tail(self):
         """잘린 마지막 줄을 results.csv.torn으로 옮긴다."""
@@ -161,9 +171,9 @@ class ExperimentLog:
                 extra += 1
                 continue
             for k in COPIED:
-                if r[k] != run[k]:
+                if r.get(k) != run[k]:
                     errors.append(f"{r['run_id']}: {k}가 실행 목록과 다름 "
-                                  f"(결과 {r[k] or '빈 값'}, 목록 {run[k] or '빈 값'})")
+                                  f"(결과 {r.get(k) or '빈 값'}, 목록 {run[k] or '빈 값'})")
         if extra:
             warnings.append(f"현재 실행 목록에 없는 결과 {extra}행. 30회로 줄였다면 31회차 이후이므로 분석에서 뺀다")
         for field, why in (("code_version", "제어기 차이인지 코드 수정 효과인지 구분할 수 없다"),
@@ -191,13 +201,16 @@ def main():
         done = log.done()
         total, finished = Counter(), Counter()
         for r in log.runs:
-            key = (r["condition"], r["controller"])
+            key = (r["condition"], r["controller"], r["pose_source"])
             total[key] += 1
             finished[key] += r["run_id"] in done
         print(f"완료 {sum(finished.values())} / {len(log.runs)}")
-        print(f"{'condition':<12}" + "".join(f"{c:>9}" for c in MAX_RETRIES))
+        columns = [c for c in ((c, source) for source in ("camera", "sim") for c in MAX_RETRIES)
+                   if any(key[1:] == c for key in total)]
+        print(f"{'condition':<12}" + "".join(f"{c + ('-sim' if s == 'sim' else ''):>9}" for c, s in columns))
         for cond in dict.fromkeys(r["condition"] for r in log.runs):
-            cells = "".join(f"{finished[cond, c]:>5}/{total[cond, c]:<3}" for c in MAX_RETRIES)
+            cells = "".join(f"{finished[(cond, *c)]:>5}/{total[(cond, *c)]:<3}" if total[(cond, *c)]
+                            else f"{'-':>9}" for c in columns)
             tbd = any(r["friction_status"] == "TBD" for r in log.runs if r["condition"] == cond)
             print(f"{cond:<12}{cells}" + ("  마찰 계수 미정" if tbd else ""))
     elif args.command == "next":

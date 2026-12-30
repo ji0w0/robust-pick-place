@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """실험 관리자. 장면과 MoveIt을 띄우고, 실행 목록을 차례로 돌려 결과를 CSV에 남긴다.
 
-    python3 experiment/run_experiment.py --controller A --condition none --results results_pilot.csv
-    python3 experiment/run_experiment.py --count 5 --window   # 창을 띄우고 5회만
+    python3 experiment/run_experiment.py --controller C --condition none --pose-source sim
+    python3 experiment/run_experiment.py --pose-source sim --count 5 --window   # 창을 띄우고 5회만
 
 중간에 멈춰도 같은 명령을 다시 실행하면 남은 것부터 이어서 한다.
 시뮬레이터가 죽거나 멈추면 모두 껐다 켜고 그 회차를 다시 한다.
@@ -50,6 +50,11 @@ def lerp(limits, u):
 
 def launch_arguments(run):
     """실행 목록 한 행을 pick_cube의 인자로 바꾼다. 난수는 목록에 이미 있으므로 뽑지 않는다."""
+    # 조용히 정답 위치로 돌리면 "카메라로 집었다"는 결과가 거짓이 된다.
+    if run["pose_source"] != "sim":
+        raise ValueError(f"{run['run_id']}: 카메라 위치로 집기는 아직 없음 (11일차)")
+    if run["controller"] == "R":
+        raise ValueError(f"{run['run_id']}: 제어기 R은 아직 없음 (14일차)")
     arguments = {
         "controller": run["controller"],
         "trials": 1,
@@ -259,8 +264,9 @@ def code_version():
 
 def main():
     p = argparse.ArgumentParser(description="실험 관리자")
-    p.add_argument("--controller", choices=["A", "B", "C"])
+    p.add_argument("--controller", choices=["A", "B", "C", "R"])
     p.add_argument("--condition")
+    p.add_argument("--pose-source", choices=["camera", "sim"])
     p.add_argument("--count", type=int, help="이번에 실행할 최대 횟수")
     p.add_argument("--results", type=Path, default=Path("results.csv"), help="상대 경로는 experiment/ 기준")
     p.add_argument("--run-list", type=Path, default=HERE / "run_list.csv")
@@ -270,12 +276,15 @@ def main():
 
     results = HERE / args.results
     log = ExperimentLog(args.run_list, results)
-    runs = log.pending(args.controller, args.condition)[:args.count]
+    runs = log.pending(args.controller, args.condition, pose_source=args.pose_source)[:args.count]
     if not runs:
         print("남은 실행이 없습니다.")
         return 0
-    for run in runs:
-        launch_arguments(run)  # 잘못된 행은 시뮬레이터를 켜기 전에 알린다
+    try:
+        for run in runs:
+            launch_arguments(run)  # 잘못된 행은 시뮬레이터를 켜기 전에 알린다
+    except ValueError as e:
+        sys.exit(str(e))
 
     # 두 관리자가 같은 파일에 쓰거나 같은 로봇을 움직이면 결과를 믿을 수 없다.
     lock = open(Path(tempfile.gettempdir(), f"run_experiment_{args.domain_id}.lock"), "w")

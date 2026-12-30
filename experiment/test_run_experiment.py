@@ -51,15 +51,39 @@ class RunAll(unittest.TestCase):
         self.assertEqual(result, (0, 0, m.STOP_AFTER_INVALID))
 
 
+class Plan(unittest.TestCase):
+    def test_counts_match_the_plan(self):
+        runs = ExperimentLog().runs
+        self.assertEqual(len(runs), 900)
+        self.assertEqual(len({r["run_id"] for r in runs}), 900)
+        sim = {(r["condition"], r["controller"]) for r in runs if r["pose_source"] == "sim"}
+        self.assertEqual(sim, {("none", "C"), ("push_5cm", "C")})
+
+    def test_old_result_file_is_not_appended(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory()), "old.csv")
+        path.write_text("run_id,condition\n")
+        log = ExperimentLog(results=path)
+        with self.assertRaises(ValueError):
+            log.record(log.runs[0], status="invalid", note="x")
+
+
 class Conversion(unittest.TestCase):
     def test_every_runnable_row_converts(self):
-        for run in ExperimentLog().pending():
+        runs = ExperimentLog().pending(pose_source="sim")
+        self.assertTrue(runs)
+        for run in runs:
             m.launch_arguments(run)
 
+    def test_camera_and_r_are_refused_until_they_exist(self):
+        for run in ExperimentLog().runs:
+            if run["pose_source"] == "camera" or run["controller"] == "R":
+                with self.assertRaises(ValueError):
+                    m.launch_arguments(run)
+
     def test_push_values(self):
-        run = next(r for r in ExperimentLog().runs if r["condition"] == "push_3cm")
+        run = next(r for r in ExperimentLog().runs if r["condition"] == "push_5cm" and r["pose_source"] == "sim")
         arguments = m.launch_arguments(run)
-        self.assertIn("push_distance:=0.03", arguments)
+        self.assertIn("push_distance:=0.05", arguments)
         self.assertIn(f"push_direction:={float(run['push_direction_deg'])}", arguments)
 
     def test_outside_box_is_not_success(self):

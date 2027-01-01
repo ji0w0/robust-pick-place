@@ -40,8 +40,8 @@ class IGripper {
 class IObjectTracker {
  public:
   virtual ~IObjectTracker() = default;
-  // 물체 중심의 최신 위치. 값이 없거나 오래됐으면 nullopt.
-  virtual std::optional<Pose> objectPose() const = 0;
+  // 물체 중심의 최신 위치와 그것을 본 시각. 값이 없거나 오래됐으면 nullopt.
+  virtual std::optional<TimedPose> objectPose() const = 0;
 };
 
 class IClock {

@@ -1,10 +1,12 @@
 // 상태 머신을 실제 어댑터에 연결해, 정한 위치의 큐브 1개를 상자로 옮기는 일을 반복한다.
 // disturbance를 정하면 회차마다 한 번 방해를 준다.
+// pose_source가 camera면 상태 머신은 카메라로 구한 위치만 본다. 준비, 방해, 측정은 늘 시뮬레이터의 정답을 쓴다.
 // 상태 머신의 판정과 별개로 큐브의 최대 높이와 최종 위치를 재서 CSV에 남긴다.
 #include <chrono>
 #include <cmath>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <thread>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
@@ -42,7 +44,8 @@ class Runner {
  public:
   Runner(const rclcpp::Node::SharedPtr& node, pick_moveit::MoveItArm& arm,
          pick_moveit::PandaGripper& gripper, pick_fsm::ControllerConfig config)
-      : node_(node), arm_(arm), gripper_(gripper), tracker_(node), clock_(node), config_(config),
+      : node_(node), arm_(arm), gripper_(gripper), truth_(node, "cube_pose"), clock_(node), config_(config),
+        pose_source_(node->get_parameter("pose_source").as_string()),
         controller_(node->get_parameter("controller").as_string()),
         csv_(node->get_parameter("csv").as_string()),
         disturbance_name_(node->get_parameter("disturbance").as_string()),
@@ -53,10 +56,11 @@ class Runner {
                                node->get_parameter("cube_y").as_double(), kCubeHalf,
                                node->get_parameter("cube_yaw").as_double()}) {
     scene_ = std::make_shared<rclcpp::AsyncParametersClient>(node, "pick_scene");
+    if (pose_source_ == "camera") camera_.emplace(node, "camera/cube_pose");
     reset_pub_ = node->create_publisher<geometry_msgs::msg::PoseStamped>("set_cube_pose", 1);
     csv_ << "trial,controller,success,in_box,failure_reason,failed_in,detail,retries,corrections,"
             "sim_seconds,held_width_mm,held_offset_mm,place_error_mm,final_x,final_y,final_z,"
-            "disturbance,push_deg,disturbed_at,max_cube_z,time_limit_s,drop_retries\n";
+            "disturbance,push_deg,disturbed_at,max_cube_z,time_limit_s,drop_retries,pose_source,aim_error_mm\n";
   }
 
   // 매번 같은 관절 자세와 같은 큐브 위치에서 시작한다. 실패하면 이 회차를 시작하지 않는다.
@@ -75,7 +79,7 @@ class Runner {
     // 옮겨졌는지 측정값으로 확인할 때까지 보낸다. 토픽이라 처음 몇 개는 사라질 수 있다.
     double placed_since = -1.0;
     const bool placed = waitUntil([&] {
-      const auto cube = tracker_.objectPose();
+      const auto cube = truePose();
       // 큐브는 90도마다 같은 모양이라 그 나머지만 비교한다.
       if (!cube || pick_fsm::distance(*cube, cube_start_) > 0.002 ||
           std::abs(std::remainder(cube->yaw - cube_start_.yaw, M_PI / 2)) > 0.01) {
@@ -87,16 +91,22 @@ class Runner {
       return clock_.now() - placed_since > 0.5;
     }, 20s);
     if (!placed) return error("큐브를 시작 위치에 놓지 못함. /cube_pose가 오는지 확인하세요.");
+    // 프로그램을 새로 켜면 위치 토픽이 이어지는 데 시간이 걸린다. 그 시간이 작업 시간에 섞이지 않게 기다린다.
+    // 끝내 안 보여도 시작한다. 카메라가 못 찾은 것도 결과이므로 무효로 숨기지 않는다.
+    if (camera_ && !waitUntil([&] { return camera_->objectPose().has_value(); }, 10s)) {
+      if (node_->count_publishers("camera/cube_pose") == 0) return error("cube_detector가 없음");
+      RCLCPP_WARN(node_->get_logger(), "카메라에 큐브가 보이지 않는 채로 시작");
+    }
     if (disturbance_ == Disturbance::kSlip) return setScene("cube_friction", slip_friction_);
     if (disturbance_ == Disturbance::kTrackerLost) return setScene("publish_cube_pose", false);
     return true;
   }
 
   bool trial(int index) {
-    pick_fsm::PickStateMachine machine(arm_, gripper_, tracker_, clock_, config_);
+    pick_fsm::PickStateMachine machine(arm_, gripper_, camera_ ? *camera_ : truth_, clock_, config_);
     machine.start(kBoxCenter);
     std::size_t logged = 0;
-    double held_width = NAN, held_offset = NAN, disturbed_at = NAN, max_cube_z = NAN;
+    double held_width = NAN, held_offset = NAN, disturbed_at = NAN, max_cube_z = NAN, aim_error = NAN;
     const double start = clock_.now();
     // 방향을 정하지 않으면 회차마다 90도씩 돌린다. 큐브의 옆면과 손가락 쪽을 모두 겪게 하려는 것이다.
     const double push_deg = push_direction_ >= 0.0 ? push_direction_ : 90.0 * ((index - 1) % 4);
@@ -106,12 +116,15 @@ class Runner {
         const auto& t = machine.transitions()[logged];
         RCLCPP_INFO(node_->get_logger(), "[%d] %6.2f s  %s -> %s", index, t.time,
                     toString(t.from), toString(t.to));
+        if (t.to == pick_fsm::State::kGrasp)
+          if (const auto cube = truePose())
+            aim_error = pick_fsm::horizontalDistance(*cube, machine.objectTarget()) * 1e3;
         if (t.to != pick_fsm::State::kTransport) continue;
         held_width = gripper_.width() * 1e3;
-        if (const auto cube = tracker_.objectPose())
+        if (const auto cube = truePose())
           held_offset = pick_fsm::distance(*cube, arm_.tcpPose()) * 1e3;
       }
-      if (const auto cube = tracker_.objectPose()) max_cube_z = std::fmax(max_cube_z, cube->z);
+      if (const auto cube = truePose()) max_cube_z = std::fmax(max_cube_z, cube->z);
       if (std::isnan(disturbed_at) && !machine.result() &&
           trigger_.ready(disturbance_, machine.state(), arm_.tcpPose(), cube_start_,
                          pick_fsm::Params{}.approach_height, gripper_.width())) {
@@ -125,7 +138,7 @@ class Runner {
       return error("시뮬레이션 시간이 멈춤");
     }
     const pick_fsm::TrialResult& r = *machine.result();
-    const auto cube = tracker_.objectPose();
+    const auto cube = truePose();
     const bool in_box = r.success && cube && insideBox(*cube);
     const Pose at = cube.value_or(Pose{NAN, NAN, NAN, NAN});
     const bool push = disturbance_ == Disturbance::kPushApproach || disturbance_ == Disturbance::kPushDescent;
@@ -133,19 +146,24 @@ class Runner {
     if (push) std::snprintf(push_text, sizeof push_text, "%.3f", push_deg);
     char line[400];
     std::snprintf(line, sizeof line,
-                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f,%.0f,%d",
+                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f,%.0f,%d,%s,%.2f",
                   index, controller_.c_str(), r.success, in_box, toString(r.failure),
                   r.success ? "" : toString(r.failed_in), r.detail.c_str(), r.retries, r.corrections,
                   r.duration, held_width, held_offset,
                   pick_fsm::horizontalDistance(at, kBoxCenter) * 1e3, at.x, at.y, at.z,
                   disturbance_name_.c_str(), push_text, disturbed_at, max_cube_z,
-                  pick_fsm::Params{}.trial_timeout, r.drop_retries);
+                  pick_fsm::Params{}.trial_timeout, r.drop_retries, pose_source_.c_str(), aim_error);
     csv_ << line << std::endl;
     RCLCPP_INFO(node_->get_logger(), "%s", line);
     return in_box;
   }
 
  private:
+  std::optional<Pose> truePose() const {
+    const auto cube = truth_.objectPose();
+    return cube ? std::optional(cube->pose) : std::nullopt;
+  }
+
   // 벽시계 한도. 시뮬레이션이 죽어도 프로그램이 끝나게 한다.
   bool waitUntil(const std::function<bool()>& done, std::chrono::seconds limit) {
     const auto start = std::chrono::steady_clock::now();
@@ -157,7 +175,7 @@ class Runner {
   }
 
   void disturb(double push_deg) {
-    const auto cube = tracker_.objectPose();
+    const auto cube = truePose();
     if (disturbance_ == Disturbance::kDrop) {
       // 답을 기다리면 tick()이 멈추므로 보내기만 한다.
       scene_->set_parameters({rclcpp::Parameter("cube_friction", 0.0)});
@@ -198,9 +216,11 @@ class Runner {
   rclcpp::Node::SharedPtr node_;
   pick_moveit::MoveItArm& arm_;
   pick_moveit::PandaGripper& gripper_;
-  pick_moveit::CubeTracker tracker_;
+  pick_moveit::CubeTracker truth_;
+  std::optional<pick_moveit::CubeTracker> camera_;  // 없으면 상태 머신도 정답을 쓴다.
   pick_moveit::RosClock clock_;
   pick_fsm::ControllerConfig config_;
+  std::string pose_source_;
   std::string controller_;
   std::ofstream csv_;
   std::string disturbance_name_;
@@ -224,6 +244,7 @@ int main(int argc, char** argv) {
   node->declare_parameter("planner", "ptp");
   node->declare_parameter("velocity_scale", 0.3);
   node->declare_parameter("controller", "A");
+  node->declare_parameter("pose_source", "sim");
   node->declare_parameter("trials", 5);
   node->declare_parameter("disturbance", "none");
   node->declare_parameter("push_distance", 0.05);
@@ -241,6 +262,16 @@ int main(int argc, char** argv) {
   }
   if (!pick_moveit::parseDisturbance(node->get_parameter("disturbance").as_string())) {
     RCLCPP_ERROR(node->get_logger(), "모르는 disturbance. 목록은 disturbance.hpp에 있습니다.");
+    return 1;
+  }
+  const std::string pose_source = node->get_parameter("pose_source").as_string();
+  if (pose_source != "sim" && pose_source != "camera") {
+    RCLCPP_ERROR(node->get_logger(), "pose_source는 sim 또는 camera");
+    return 1;
+  }
+  if (pose_source == "camera" && node->get_parameter("disturbance").as_string() == "tracker_lost") {
+    // 이 방해는 정답 토픽을 끊는다. 카메라 위치에는 영향이 없어 방해받은 것으로 잘못 기록된다.
+    RCLCPP_ERROR(node->get_logger(), "tracker_lost는 pose_source가 sim일 때만 쓸 수 있음");
     return 1;
   }
   const auto config = controller == "A"   ? pick_fsm::ControllerConfig::A()

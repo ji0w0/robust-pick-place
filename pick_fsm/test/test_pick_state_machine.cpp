@@ -252,6 +252,59 @@ void controllerCRetriesAfterBlockedDescent() {
   CHECK(c.result.retries == 1);
 }
 
+// ---- 카메라처럼 늦게 오거나 가려지는 위치 ----
+
+// 0.3초 늦으면 팔은 그사이 7.5 cm를 움직인다. 지금 TCP와 비교하면 쥐고 있어도 놓친 것으로 보인다.
+void lateObjectPoseIsNotADrop() {
+  Scenario s;
+  s.tracker_delay = 0.3;
+  for (const auto& config : {ControllerConfig::A(), ControllerConfig::D()}) {
+    const Run r = run(config, s);
+    CHECK(r.result.success);
+    CHECK(r.result.retries == 0);
+  }
+}
+
+// 재확인 직전에 밀리면, 늦게 온 위치에는 밀리기 전의 모습이 담겨 있다.
+void recheckIgnoresPoseSeenBeforeArrival() {
+  Scenario s;
+  s.tracker_delay = 0.3;
+  const Run plain = run(ControllerConfig::B(), s);
+  CHECK(plain.result.success);
+  for (double before = 0.02; before < 0.3; before += 0.04) {
+    Scenario late = s;
+    FakeWorld world(s);
+    PickStateMachine machine(world, world, world, world, ControllerConfig::B());
+    machine.start(kPlace);
+    while (machine.state() != State::kRecheck) {
+      machine.tick();
+      world.advance(kDt);
+    }
+    late.pushes.push_back({machine.transitions().back().time - before, 0.05, 0.0});
+    const Run r = run(ControllerConfig::B(), late);
+    CHECK(r.result.success);
+    CHECK(r.result.corrections == 1);
+  }
+}
+
+void hiddenWhileHeldUsesGripperWidth() {
+  Scenario s;
+  s.hidden_while_held = true;
+  const Run ok = run(ControllerConfig::D(), s);
+  CHECK(ok.result.success && ok.result.retries == 0);
+  s.drop_on_moves = {4};
+  const Run dropped = run(ControllerConfig::D(), s);
+  CHECK(dropped.result.success && dropped.result.drop_retries == 1);
+}
+
+void unseenAfterPlaceIsDropped() {
+  Scenario s;
+  s.hidden_after_place = true;
+  const Run r = run(ControllerConfig::C(), s);
+  CHECK(failedWith(r, FailureReason::kDropped, State::kPlace));
+  CHECK(r.result.detail == "not_seen_after_place");
+}
+
 void machineCanBeReused() {
   FakeWorld world;
   PickStateMachine machine(world, world, world, world, ControllerConfig::A());
@@ -294,6 +347,10 @@ int main() {
       {"놓은 뒤 목표 밖이면 떨어뜨림", droppedWhenObjectEndsOutsidePlaceArea},
       {"물체 위치를 못 받으면 시간 초과", timeoutWhenObjectIsNeverSeen},
       {"계속 밀려도 수정은 3회까지", correctionsAreBounded},
+      {"위치가 늦게 와도 떨어뜨린 것으로 보지 않음", lateObjectPoseIsNotADrop},
+      {"재확인은 도착한 뒤에 본 위치만 씀", recheckIgnoresPoseSeenBeforeArrival},
+      {"쥐고 있는 동안 가려지면 집게 폭으로 판단", hiddenWhileHeldUsesGripperWidth},
+      {"놓은 뒤 계속 안 보이면 떨어뜨림", unseenAfterPlaceIsDropped},
       {"끝난 뒤 다시 시작 가능", machineCanBeReused},
   };
   int failed_tests = 0;

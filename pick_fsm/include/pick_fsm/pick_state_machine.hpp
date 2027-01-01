@@ -1,5 +1,6 @@
 #pragma once
 
+#include <deque>
 #include <optional>
 #include <string>
 #include <vector>
@@ -54,6 +55,7 @@ struct Params {
   double max_held_distance{0.04};  // 물체가 TCP에서 이보다 멀면 쥐고 있지 않다
   double place_tolerance{0.05};    // 놓은 물체가 목표에서 이 안에 있어야 성공이다
   double settle_time{0.5};         // 집게를 연 뒤 물체가 멈추기를 기다리는 시간
+  double place_look_time{3.0};     // 놓은 물체가 이 시간 동안 안 보이면 떨어뜨린 것으로 본다
   double trial_timeout{60.0};      // 재시도를 포함한 1회 전체의 제한 시간
 };
 
@@ -90,6 +92,8 @@ class PickStateMachine {
   // 한 번의 시도가 끝나면 값이 생기고, 다음 start()에서 지워진다.
   const std::optional<TrialResult>& result() const { return result_; }
   const std::vector<Transition>& transitions() const { return transitions_; }
+  // 집으러 내려가는 위치. 정답과 비교해 기록할 때 쓴다.
+  const Pose& objectTarget() const { return object_target_; }
 
  private:
   // 한 상태 안의 세부 단계
@@ -107,6 +111,9 @@ class PickStateMachine {
   // 이동이 끝났으면 true. 이동이 실패했으면 시도를 실패로 끝내고 false.
   bool moveFinished();
   bool isHeld() const;
+  // ready_at_ 뒤에 본 위치만 돌려준다.
+  std::optional<Pose> freshObject() const;
+  Pose tcpAt(double time) const;
   // 쥐고 있지 않으면 true. 이때 다시 집으러 가거나(D) 시도를 "떨어뜨림"으로 끝낸다.
   bool handleDrop();
   void fail(FailureReason reason, std::string detail);
@@ -122,7 +129,8 @@ class PickStateMachine {
   State state_{State::kIdle};
   Step step_{Step::kEnter};
   double trial_start_{0.0};
-  double settle_start_{0.0};
+  double ready_at_{0.0};  // 이 시각보다 먼저 본 위치로는 판단하지 않는다.
+  std::deque<TimedPose> tcp_history_;  // 최근 1초의 TCP 위치
   Pose place_target_;
   Pose object_target_;  // 마지막으로 확인한 물체 위치. 제어기 A는 접근할 때 한 번만 정한다.
   bool blocked_{false};  // 이번 시도에서 내려가다 막혔는지

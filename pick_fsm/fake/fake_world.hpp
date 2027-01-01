@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <deque>
 #include <optional>
 #include <vector>
 
@@ -25,6 +26,9 @@ struct Scenario {
   std::optional<double> drop_when_x_below;  // 옮기는 중 TCP의 x가 이보다 작아지면 떨어뜨리기
   std::vector<int> drop_on_moves;  // 몇 번째 이동(1부터)에서 쥔 물체를 떨어뜨릴지
   bool tracker_lost{false};       // 물체 위치를 전혀 받지 못함
+  double tracker_delay{0.0};      // 물체 위치가 이만큼 늦게 도착함 [s]
+  bool hidden_while_held{false};  // 쥐고 있는 동안은 손에 가려 위치가 없음
+  bool hidden_after_place{false};  // 놓은 뒤로는 위치가 없음
   std::optional<Pose> roll_away_to;  // 놓은 뒤 물체가 굴러간 위치
 };
 
@@ -55,9 +59,11 @@ class FakeWorld : public IArm, public IGripper, public IObjectTracker, public IC
   double width() const override { return width_; }
 
   // IObjectTracker
-  std::optional<Pose> objectPose() const override {
+  std::optional<TimedPose> objectPose() const override {
     if (scenario_.tracker_lost) return std::nullopt;
-    return object_;
+    for (auto it = seen_.rbegin(); it != seen_.rend(); ++it)
+      if (it->time <= time_ - scenario_.tracker_delay + 1e-9) return time_ - it->time < 0.5 ? std::optional(*it) : std::nullopt;
+    return std::nullopt;
   }
 
   // IClock
@@ -74,6 +80,7 @@ class FakeWorld : public IArm, public IGripper, public IObjectTracker, public IC
     }
     advanceGripper(before);
     advanceArm(dt);
+    look();
   }
 
   int moves() const { return moves_; }
@@ -84,6 +91,12 @@ class FakeWorld : public IArm, public IGripper, public IObjectTracker, public IC
   static constexpr double kTableZ = kCubeSize / 2.0;
 
  private:
+  void look() {
+    if ((held_ && scenario_.hidden_while_held) || (placed_ && scenario_.hidden_after_place)) return;
+    seen_.push_back({object_, time_});
+    if (seen_.size() > 100) seen_.pop_front();
+  }
+
   void command(double width) {
     commanded_width_ = width;
     gripper_done_ = time_ + 0.3;
@@ -95,6 +108,7 @@ class FakeWorld : public IArm, public IGripper, public IObjectTracker, public IC
       width_ = commanded_width_;
       if (held_) {
         release();
+        placed_ = true;
         if (scenario_.roll_away_to) object_ = *scenario_.roll_away_to;
       }
       return;
@@ -141,6 +155,7 @@ class FakeWorld : public IArm, public IGripper, public IObjectTracker, public IC
   Pose tcp_{0.3, 0.0, 0.5, 0.0};
   Pose target_{tcp_};
   Pose object_{0.5, 0.0, kTableZ, 0.0};
+  std::deque<TimedPose> seen_{{object_, 0.0}};
   MotionStatus status_{MotionStatus::kSucceeded};
   double width_{0.0};
   double commanded_width_{0.0};
@@ -148,6 +163,7 @@ class FakeWorld : public IArm, public IGripper, public IObjectTracker, public IC
   int moves_{0};
   int slipped_{0};
   bool held_{false};
+  bool placed_{false};
   bool hanging_{false};
   bool stopped_{false};
 };

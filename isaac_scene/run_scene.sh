@@ -5,6 +5,8 @@
 set -euo pipefail
 venv="${ISAAC_VENV:-$HOME/isaac/env_isaaclab}"
 bridge="$("$venv/bin/python" -c 'import isaacsim, os; print(os.path.dirname(isaacsim.__file__))')/exts/isaacsim.ros2.bridge"
+here="$(dirname "$(readlink -f "$0")")"
 exec env -u PYTHONPATH -u AMENT_PREFIX_PATH \
   ROS_DISTRO=jazzy RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH="$bridge/jazzy/lib" \
-  "$venv/bin/python" "$(dirname "$(readlink -f "$0")")/pick_scene.py" "$@"
+  FASTRTPS_DEFAULT_PROFILES_FILE="$here/fastdds.xml" \
+  "$venv/bin/python" "$here/pick_scene.py" "$@"

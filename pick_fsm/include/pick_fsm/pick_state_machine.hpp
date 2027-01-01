@@ -31,14 +31,17 @@ enum class FailureReason {
 const char* toString(State state);
 const char* toString(FailureReason reason);
 
-// A, B, C의 차이는 이 두 값뿐이다. 나머지 동작은 모두 같아야 비교가 공정하다.
+// A, B, C, D의 차이는 이 세 값뿐이다. 나머지 동작은 모두 같아야 비교가 공정하다.
 struct ControllerConfig {
   bool recheck_enabled{false};
-  int max_retries{0};
+  int max_retries{0};            // 못 잡았을 때와 떨어뜨렸을 때를 합친 횟수
+  bool retry_after_drop{false};  // 옮기다 떨어뜨린 뒤에도 다시 집을지
 
-  static ControllerConfig A() { return {false, 0}; }
-  static ControllerConfig B() { return {true, 0}; }
-  static ControllerConfig C() { return {true, 2}; }
+  static ControllerConfig A() { return {false, 0, false}; }
+  static ControllerConfig B() { return {true, 0, false}; }
+  static ControllerConfig C() { return {true, 2, false}; }
+  // 재시도 한도는 C와 같다. 한도까지 늘리면 좋아져도 어느 쪽 덕분인지 알 수 없다.
+  static ControllerConfig D() { return {true, 2, true}; }
 };
 
 // 모두 [추측]이다. 5 cm 정도의 큐브를 가정했고, Isaac Sim에서 예비 실험으로 맞춰야 한다.
@@ -66,6 +69,7 @@ struct TrialResult {
   State failed_in{State::kIdle};  // 실패했을 때의 상태. 성공이면 의미 없다.
   std::string detail;             // 실패 원인을 더 자세히 나눈 값
   int retries{0};
+  int drop_retries{0};  // retries 중 떨어뜨린 뒤에 다시 시도한 횟수
   int corrections{0};  // 재확인으로 접근 위치를 고친 횟수. 모든 시도의 합.
   double duration{0.0};
 };
@@ -89,7 +93,7 @@ class PickStateMachine {
 
  private:
   // 한 상태 안의 세부 단계
-  enum class Step { kEnter, kOpening, kSettling, kMoving, kClosing, kReleasing, kRetreating };
+  enum class Step { kEnter, kOpening, kSettling, kMoving, kClosing, kReleasing, kRetreating, kClearing };
 
   void tickApproach();
   void tickRecheck();
@@ -103,8 +107,8 @@ class PickStateMachine {
   // 이동이 끝났으면 true. 이동이 실패했으면 시도를 실패로 끝내고 false.
   bool moveFinished();
   bool isHeld() const;
-  // 쥐고 있지 않으면 시도를 "떨어뜨림"으로 끝내고 true.
-  bool failIfDropped();
+  // 쥐고 있지 않으면 true. 이때 다시 집으러 가거나(D) 시도를 "떨어뜨림"으로 끝낸다.
+  bool handleDrop();
   void fail(FailureReason reason, std::string detail);
   void finish(TrialResult result);
 
@@ -122,7 +126,9 @@ class PickStateMachine {
   Pose place_target_;
   Pose object_target_;  // 마지막으로 확인한 물체 위치. 제어기 A는 접근할 때 한 번만 정한다.
   bool blocked_{false};  // 이번 시도에서 내려가다 막혔는지
+  bool clear_first_{false};  // 다시 접근하기 전에 상자 위로 먼저 올라가야 하는지
   int retries_{0};
+  int drop_retries_{0};
   int corrections_{0};
   int corrections_this_attempt_{0};
   std::optional<TrialResult> result_;

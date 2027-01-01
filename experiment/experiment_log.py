@@ -29,7 +29,7 @@ FAILURE_REASONS = {
     "timeout": "시간 초과",
 }
 # R의 재시도는 0으로 적는다. 다시 집더라도 규칙이 아니라 학습한 동작 안에서 일어나 셀 수 없다. [추측]
-MAX_RETRIES = {"A": 0, "B": 0, "C": 2, "R": 0}
+MAX_RETRIES = {"A": 0, "B": 0, "C": 2, "D": 2, "R": 0}
 COPIED = ["run_id", "condition", "controller", "pose_source", "trial", "seed",
           "push_distance_cm", "push_direction_deg", "friction_coeff"]
 FIELDS = COPIED + ["status", "success", "task_time_s", "retry_count",

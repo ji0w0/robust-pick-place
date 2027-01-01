@@ -49,6 +49,8 @@ bool PickStateMachine::start(const Pose& place_target) {
   place_target_ = place_target;
   trial_start_ = clock_.now();
   retries_ = 0;
+  drop_retries_ = 0;
+  clear_first_ = false;
   corrections_ = 0;
   result_.reset();
   transitions_.clear();
@@ -95,6 +97,12 @@ void PickStateMachine::tickApproach() {
       if (clock_.now() - settle_start_ < params_.settle_time) {
         break;
       }
+      if (clear_first_) {
+        // 상자 안에서 바로 옆으로 움직이면 손가락이 상자 벽을 칠 수 있다.
+        clear_first_ = false;
+        moveTo(raised(place_target_, params_.approach_height), Step::kClearing);
+        break;
+      }
       const auto object = tracker_.objectPose();
       if (object) {
         object_target_ = *object;
@@ -102,6 +110,11 @@ void PickStateMachine::tickApproach() {
       }
       break;
     }
+    case Step::kClearing:
+      if (moveFinished()) {
+        step_ = Step::kSettling;  // 기다리는 시간은 이미 지났으므로 바로 위치를 읽는다.
+      }
+      break;
     default:
       if (moveFinished()) {
         enter(config_.recheck_enabled ? State::kRecheck : State::kGrasp);
@@ -176,7 +189,7 @@ void PickStateMachine::tickVerifyGrasp() {
 }
 
 void PickStateMachine::tickTransport() {
-  if (failIfDropped()) {
+  if (handleDrop()) {
     return;
   }
   if (step_ == Step::kEnter) {
@@ -189,12 +202,12 @@ void PickStateMachine::tickTransport() {
 void PickStateMachine::tickPlace() {
   switch (step_) {
     case Step::kEnter:
-      if (!failIfDropped()) {
+      if (!handleDrop()) {
         moveTo(place_target_, Step::kMoving);
       }
       break;
     case Step::kMoving:
-      if (!failIfDropped() && moveFinished()) {
+      if (!handleDrop() && moveFinished()) {
         gripper_.startOpen();
         step_ = Step::kReleasing;
       }
@@ -267,9 +280,18 @@ bool PickStateMachine::isHeld() const {
   return !object || distance(*object, arm_.tcpPose()) <= params_.max_held_distance;
 }
 
-bool PickStateMachine::failIfDropped() {
+bool PickStateMachine::handleDrop() {
   if (isHeld()) {
     return false;
+  }
+  if (config_.retry_after_drop && retries_ < config_.max_retries) {
+    // 물체가 어디로 떨어졌는지 모르므로, 못 잡았을 때처럼 접근부터 다시 해서 위치를 새로 읽는다.
+    arm_.stop();
+    ++retries_;
+    ++drop_retries_;
+    clear_first_ = state_ == State::kPlace;
+    enter(State::kApproach);
+    return true;
   }
   fail(FailureReason::kDropped, "lost_while_moving");
   return true;
@@ -286,6 +308,7 @@ void PickStateMachine::fail(FailureReason reason, std::string detail) {
 
 void PickStateMachine::finish(TrialResult result) {
   result.retries = retries_;
+  result.drop_retries = drop_retries_;
   result.corrections = corrections_;
   result.duration = clock_.now() - trial_start_;
   result_ = std::move(result);

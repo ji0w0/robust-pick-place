@@ -16,7 +16,7 @@ import random
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CONTROLLERS = ("A", "B", "C", "R")
+CONTROLLERS = ("A", "B", "C", "D", "R")
 # 카메라 위치 오차가 성공률을 얼마나 깎는지 보는 비교군. 시뮬레이터의 정답 위치로 C만 한 번 더 한다.
 SIM_POSE_RUNS = (("none", "C"), ("push_5cm", "C"))
 BASE_SEED = 20270000  # 실험을 시작한 뒤에는 바꾸지 않는다

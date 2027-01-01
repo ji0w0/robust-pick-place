@@ -54,8 +54,8 @@ class RunAll(unittest.TestCase):
 class Plan(unittest.TestCase):
     def test_counts_match_the_plan(self):
         runs = ExperimentLog().runs
-        self.assertEqual(len(runs), 900)
-        self.assertEqual(len({r["run_id"] for r in runs}), 900)
+        self.assertEqual(len(runs), 1100)
+        self.assertEqual(len({r["run_id"] for r in runs}), 1100)
         sim = {(r["condition"], r["controller"]) for r in runs if r["pose_source"] == "sim"}
         self.assertEqual(sim, {("none", "C"), ("push_5cm", "C")})
 

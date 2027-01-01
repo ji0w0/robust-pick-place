@@ -31,7 +31,8 @@ PLACES = [(0.45, 0.05, 0.0), (0.35, -0.10, 0.6), (0.35, 0.20, -0.6), (0.55, -0.1
 
 
 def seconds(stamp):
-    return stamp.sec + stamp.nanosec * 1e-9
+    """0.1 ms로 반올림한다. 같은 순간이라도 Isaac Sim의 영상과 우리 노드의 시각은 마지막 자리가 다를 수 있다."""
+    return round(stamp.sec + stamp.nanosec * 1e-9, 4)
 
 
 def main():
@@ -104,13 +105,13 @@ def main():
         truth = poses[s].position
         error = top.mean(axis=0) - [truth.x, truth.y, truth.z + CUBE / 2]
         rows.append([x, y, yaw, len(points), len(top), *(round(1000 * e, 2) for e in error),
-                     round(1000 * float(np.linalg.norm(error)), 2), len(stamps)])
+                     round(1000 * float(np.linalg.norm(error)), 2)])
         print(f"({x:.2f}, {y:.2f}) 빨간 픽셀 {len(points)}, 윗면 {len(top)}, 오차 {rows[-1][5:8]} mm", flush=True)
 
     with open(args.out, "w", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["cube_x", "cube_y", "cube_yaw", "red_pixels", "top_pixels",
-                         "error_x_mm", "error_y_mm", "error_z_mm", "error_mm", "frames_per_s"])
+                         "error_x_mm", "error_y_mm", "error_z_mm", "error_mm"])
         writer.writerows(rows)
     worst = max(r[8] for r in rows)
     print(f"가장 큰 오차 {worst} mm (기준 {1000 * LIMIT:.0f} mm)")

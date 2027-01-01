@@ -60,7 +60,7 @@ class Runner {
     reset_pub_ = node->create_publisher<geometry_msgs::msg::PoseStamped>("set_cube_pose", 1);
     csv_ << "trial,controller,success,in_box,failure_reason,failed_in,detail,retries,corrections,"
             "sim_seconds,held_width_mm,held_offset_mm,place_error_mm,final_x,final_y,final_z,"
-            "disturbance,push_deg,disturbed_at,max_cube_z,time_limit_s,drop_retries,pose_source,aim_error_mm\n";
+            "disturbance,push_deg,disturbed_at,max_cube_z,time_limit_s,drop_retries,pose_source,aim_error_mm,ended_in_box\n";
   }
 
   // 매번 같은 관절 자세와 같은 큐브 위치에서 시작한다. 실패하면 이 회차를 시작하지 않는다.
@@ -138,21 +138,28 @@ class Runner {
       return error("시뮬레이션 시간이 멈춤");
     }
     const pick_fsm::TrialResult& r = *machine.result();
+    if (!r.success) {
+      // 떨어뜨린 것을 알아챈 순간에는 큐브가 아직 공중에 있을 수 있다. 멈춘 뒤의 자리를 적는다.
+      const double ended = clock_.now();
+      waitUntil([&] { return clock_.now() - ended > 1.0; }, 5s);
+    }
     const auto cube = truePose();
-    const bool in_box = r.success && cube && insideBox(*cube);
+    // 놓쳤는데 우연히 상자에 들어간 것은 성공이 아니다. 얼마나 되는지 알 수 있게 따로 적는다.
+    const bool ended_in_box = cube && insideBox(*cube);
+    const bool in_box = r.success && ended_in_box;
     const Pose at = cube.value_or(Pose{NAN, NAN, NAN, NAN});
     const bool push = disturbance_ == Disturbance::kPushApproach || disturbance_ == Disturbance::kPushDescent;
     char push_text[16] = "";
     if (push) std::snprintf(push_text, sizeof push_text, "%.3f", push_deg);
     char line[400];
     std::snprintf(line, sizeof line,
-                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f,%.0f,%d,%s,%.2f",
+                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f,%.0f,%d,%s,%.2f,%d",
                   index, controller_.c_str(), r.success, in_box, toString(r.failure),
                   r.success ? "" : toString(r.failed_in), r.detail.c_str(), r.retries, r.corrections,
                   r.duration, held_width, held_offset,
                   pick_fsm::horizontalDistance(at, kBoxCenter) * 1e3, at.x, at.y, at.z,
                   disturbance_name_.c_str(), push_text, disturbed_at, max_cube_z,
-                  pick_fsm::Params{}.trial_timeout, r.drop_retries, pose_source_.c_str(), aim_error);
+                  pick_fsm::Params{}.trial_timeout, r.drop_retries, pose_source_.c_str(), aim_error, ended_in_box);
     csv_ << line << std::endl;
     RCLCPP_INFO(node_->get_logger(), "%s", line);
     return in_box;

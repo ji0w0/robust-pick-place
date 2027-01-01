@@ -264,7 +264,7 @@ def code_version():
 
 def main():
     p = argparse.ArgumentParser(description="실험 관리자")
-    p.add_argument("--controller", choices=["A", "B", "C", "R"])
+    p.add_argument("--controller", choices=["A", "B", "C", "D", "R"])
     p.add_argument("--condition")
     p.add_argument("--pose-source", choices=["camera", "sim"])
     p.add_argument("--count", type=int, help="이번에 실행할 최대 횟수")

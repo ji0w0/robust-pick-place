@@ -23,6 +23,7 @@ struct Scenario {
   std::optional<int> fail_execution;  // 몇 번째 이동의 실행이 실패할지
   std::optional<int> hang_move;   // 몇 번째 이동이 끝나지 않을지
   std::optional<double> drop_when_x_below;  // 옮기는 중 TCP의 x가 이보다 작아지면 떨어뜨리기
+  std::vector<int> drop_on_moves;  // 몇 번째 이동(1부터)에서 쥔 물체를 떨어뜨릴지
   bool tracker_lost{false};       // 물체 위치를 전혀 받지 못함
   std::optional<Pose> roll_away_to;  // 놓은 뒤 물체가 굴러간 위치
 };
@@ -118,7 +119,8 @@ class FakeWorld : public IArm, public IGripper, public IObjectTracker, public IC
     if (slipped_ < scenario_.slips && tcp_.z > kTableZ + 0.03) {
       ++slipped_;
       lose();
-    } else if (scenario_.drop_when_x_below && tcp_.x < *scenario_.drop_when_x_below) {
+    } else if ((scenario_.drop_when_x_below && tcp_.x < *scenario_.drop_when_x_below) ||
+               std::count(scenario_.drop_on_moves.begin(), scenario_.drop_on_moves.end(), moves_) > 0) {
       lose();
     }
   }

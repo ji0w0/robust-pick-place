@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """conditions.csv를 읽어 실행 목록 run_list.csv를 만든다. 표준 라이브러리만 사용.
 
-    python3 make_run_list.py              # 본 실험 900행 (4조건 x 4제어기 x 50회 + 카메라 영향 100회)
+    python3 make_run_list.py              # 본 실험 1100행 (4조건 x 5제어기 x 50회 + 카메라 영향 100회)
     python3 make_run_list.py --trials 30  # 540행. 회차마다 50회 목록과 같은 배치
 
 본 실험과 섞이면 안 되는 예비 실험은 조건 파일, 회차 번호, 출력 파일을 따로 준다.
@@ -16,7 +16,7 @@ import random
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CONTROLLERS = ("A", "B", "C", "R")
+CONTROLLERS = ("A", "B", "C", "D", "R")
 # 카메라 위치 오차가 성공률을 얼마나 깎는지 보는 비교군. 시뮬레이터의 정답 위치로 C만 한 번 더 한다.
 SIM_POSE_RUNS = (("none", "C"), ("push_5cm", "C"))
 BASE_SEED = 20270000  # 실험을 시작한 뒤에는 바꾸지 않는다

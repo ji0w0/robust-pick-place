@@ -1,4 +1,4 @@
-// 가짜 세계에서 A, B, C의 상태 흐름을 눈으로 비교한다. 실험 결과가 아니다.
+// 가짜 세계에서 A, B, C, D의 상태 흐름을 눈으로 비교한다. 실험 결과가 아니다.
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -14,10 +14,14 @@ int main() {
   pushed.pushes.push_back({1.5, 0.05, 0.0});
   fake::Scenario slippery;
   slippery.slips = 1;
+  fake::Scenario dropped;
+  dropped.drop_on_moves = {4};  // 네 번째 이동이 옮기기다.
   const std::vector<std::pair<std::string, fake::Scenario>> scenarios{
-      {"방해 없음", {}}, {"접근 중 5 cm 밀기", pushed}, {"첫 파지가 미끄러짐", slippery}};
+      {"방해 없음", {}}, {"접근 중 5 cm 밀기", pushed}, {"첫 파지가 미끄러짐", slippery},
+      {"옮기다 한 번 떨어뜨림", dropped}};
   const std::vector<std::pair<std::string, ControllerConfig>> controllers{
-      {"A", ControllerConfig::A()}, {"B", ControllerConfig::B()}, {"C", ControllerConfig::C()}};
+      {"A", ControllerConfig::A()}, {"B", ControllerConfig::B()},
+      {"C", ControllerConfig::C()}, {"D", ControllerConfig::D()}};
 
   for (const auto& [scenario_name, scenario] : scenarios) {
     std::printf("== %s\n", scenario_name.c_str());

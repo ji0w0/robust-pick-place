@@ -71,16 +71,18 @@ Scenario pushed() {
   return s;
 }
 
-// ---- 제어기 A, B, C ----
+// ---- 제어기 A, B, C, D ----
 
 void allControllersSucceedWithoutDisturbance() {
   const Run a = run(ControllerConfig::A(), {});
   const Run b = run(ControllerConfig::B(), {});
   const Run c = run(ControllerConfig::C(), {});
-  CHECK(a.result.success && b.result.success && c.result.success);
+  const Run d = run(ControllerConfig::D(), {});
+  CHECK(a.result.success && b.result.success && c.result.success && d.result.success);
   CHECK(a.path == kPathWithoutRecheck);
   CHECK(b.path == kPathWithRecheck);
   CHECK(c.path == kPathWithRecheck);
+  CHECK(d.path == kPathWithRecheck && d.moves == c.moves);
   CHECK(a.result.failure == FailureReason::kNone);
   CHECK(b.result.corrections == 0 && c.result.retries == 0);
 }
@@ -113,6 +115,44 @@ void controllerCRetriesUntilHeld() {
   CHECK(r.result.retries == 2);
   // 파지 확인에 실패하면 접근으로 돌아간다.
   CHECK(r.path.size() > 4 && r.path[3] == State::kVerifyGrasp && r.path[4] == State::kApproach);
+}
+
+// 이동 순서: 1 접근, 2 내려가기, 3 들기, 4 옮기기, 5 놓으러 내려가기, 6 물러나기
+void controllerDRetriesAfterDropInTransport() {
+  Scenario s;
+  s.drop_on_moves = {4};
+  const Run c = run(ControllerConfig::C(), s);
+  CHECK(failedWith(c, FailureReason::kDropped, State::kTransport));
+  CHECK(c.result.retries == 0);
+  const Run d = run(ControllerConfig::D(), s);
+  CHECK(d.result.success);
+  CHECK(d.result.retries == 1 && d.result.drop_retries == 1);
+  CHECK(d.stopped);  // 빈손으로 계속 가지 않고 멈춘다.
+  CHECK(d.path.size() > 6 && d.path[4] == State::kTransport && d.path[5] == State::kApproach);
+  CHECK(d.moves == 4 + 6);
+}
+
+void controllerDClearsBoxBeforeRetry() {
+  Scenario s;
+  s.drop_on_moves = {5};
+  const Run d = run(ControllerConfig::D(), s);
+  CHECK(d.result.success);
+  CHECK(d.result.drop_retries == 1);
+  CHECK(d.moves == 5 + 1 + 6);  // 상자 위로 올라가는 이동이 하나 더 있다.
+}
+
+void controllerDSharesRetryLimit() {
+  Scenario dropping;
+  dropping.drop_on_moves = {4, 8, 12};  // 시도마다 네 번째 이동이 옮기기다.
+  const Run d = run(ControllerConfig::D(), dropping);
+  CHECK(failedWith(d, FailureReason::kDropped, State::kTransport));
+  CHECK(d.result.retries == 2 && d.result.drop_retries == 2);
+  // 못 잡아서 쓴 재시도와 떨어뜨려서 쓴 재시도를 합쳐 2회다.
+  dropping.slips = 1;  // 첫 시도는 들기에서 끝나 옮기기가 7, 11번째가 된다.
+  dropping.drop_on_moves = {7, 11};
+  const Run mixed = run(ControllerConfig::D(), dropping);
+  CHECK(failedWith(mixed, FailureReason::kDropped, State::kTransport));
+  CHECK(mixed.result.retries == 2 && mixed.result.drop_retries == 1);
 }
 
 // ---- 실패 원인 4가지 ----
@@ -235,11 +275,14 @@ void machineCanBeReused() {
 
 int main() {
   const std::vector<std::pair<std::string, std::function<void()>>> tests{
-      {"A, B, C: 방해가 없으면 모두 성공", allControllersSucceedWithoutDisturbance},
+      {"A, B, C, D: 방해가 없으면 모두 성공", allControllersSucceedWithoutDisturbance},
       {"A: 밀린 물체를 못 잡음", controllerAMissesPushedObject},
       {"B: 재확인으로 밀린 물체를 잡음", controllerBCorrectsPushedObject},
       {"B: 미끄러지면 재시도하지 않음", controllerBDoesNotRetrySlip},
       {"C: 두 번 미끄러져도 재시도로 성공", controllerCRetriesUntilHeld},
+      {"D: 옮기다 떨어뜨려도 재시도로 성공", controllerDRetriesAfterDropInTransport},
+      {"D: 상자에서 떨어뜨리면 올라간 뒤 재시도", controllerDClearsBoxBeforeRetry},
+      {"D: 재시도는 모두 합쳐 2회까지", controllerDSharesRetryLimit},
       {"원인 1: 경로 계획 실패", planFailure},
       {"원인 2: 못 잡음 (재시도 2회 소진)", graspMissedAfterAllRetries},
       {"원인 3: 떨어뜨림", droppedDuringTransport},

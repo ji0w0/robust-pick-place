@@ -56,7 +56,7 @@ class Runner {
     reset_pub_ = node->create_publisher<geometry_msgs::msg::PoseStamped>("set_cube_pose", 1);
     csv_ << "trial,controller,success,in_box,failure_reason,failed_in,detail,retries,corrections,"
             "sim_seconds,held_width_mm,held_offset_mm,place_error_mm,final_x,final_y,final_z,"
-            "disturbance,push_deg,disturbed_at,max_cube_z,time_limit_s\n";
+            "disturbance,push_deg,disturbed_at,max_cube_z,time_limit_s,drop_retries\n";
   }
 
   // 매번 같은 관절 자세와 같은 큐브 위치에서 시작한다. 실패하면 이 회차를 시작하지 않는다.
@@ -133,13 +133,13 @@ class Runner {
     if (push) std::snprintf(push_text, sizeof push_text, "%.3f", push_deg);
     char line[400];
     std::snprintf(line, sizeof line,
-                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f,%.0f",
+                  "%d,%s,%d,%d,%s,%s,%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%s,%s,%.2f,%.4f,%.0f,%d",
                   index, controller_.c_str(), r.success, in_box, toString(r.failure),
                   r.success ? "" : toString(r.failed_in), r.detail.c_str(), r.retries, r.corrections,
                   r.duration, held_width, held_offset,
                   pick_fsm::horizontalDistance(at, kBoxCenter) * 1e3, at.x, at.y, at.z,
                   disturbance_name_.c_str(), push_text, disturbed_at, max_cube_z,
-                  pick_fsm::Params{}.trial_timeout);
+                  pick_fsm::Params{}.trial_timeout, r.drop_retries);
     csv_ << line << std::endl;
     RCLCPP_INFO(node_->get_logger(), "%s", line);
     return in_box;
@@ -228,15 +228,15 @@ int main(int argc, char** argv) {
   node->declare_parameter("disturbance", "none");
   node->declare_parameter("push_distance", 0.05);
   node->declare_parameter("push_direction", -1.0);
-  // 실험 관리자가 회차마다 다르게 준다. 난수를 여기서 뽑으면 A, B, C가 다른 배치를 받을 수 있다.
+  // 실험 관리자가 회차마다 다르게 준다. 난수를 여기서 뽑으면 제어기마다 다른 배치를 받을 수 있다.
   node->declare_parameter("cube_x", 0.45);
   node->declare_parameter("cube_y", 0.0);
   node->declare_parameter("cube_yaw", 0.0);
   node->declare_parameter("slip_friction", 0.02);
 
   const std::string controller = node->get_parameter("controller").as_string();
-  if (controller != "A" && controller != "B" && controller != "C") {
-    RCLCPP_ERROR(node->get_logger(), "controller는 A, B, C 중 하나");
+  if (controller != "A" && controller != "B" && controller != "C" && controller != "D") {
+    RCLCPP_ERROR(node->get_logger(), "controller는 A, B, C, D 중 하나");
     return 1;
   }
   if (!pick_moveit::parseDisturbance(node->get_parameter("disturbance").as_string())) {
@@ -245,7 +245,8 @@ int main(int argc, char** argv) {
   }
   const auto config = controller == "A"   ? pick_fsm::ControllerConfig::A()
                       : controller == "B" ? pick_fsm::ControllerConfig::B()
-                                          : pick_fsm::ControllerConfig::C();
+                      : controller == "C" ? pick_fsm::ControllerConfig::C()
+                                          : pick_fsm::ControllerConfig::D();
   const int trials = static_cast<int>(node->get_parameter("trials").as_int());
 
   rclcpp::executors::MultiThreadedExecutor executor;

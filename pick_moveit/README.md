@@ -15,7 +15,9 @@ ros2 launch pick_moveit pick_cube.launch.py csv:=pick_cube.csv        # 큐브 �
 ros2 launch pick_moveit motion_check.launch.py csv:=motion_check.csv  # 팔과 집게 점검
 ```
 
-`pick_cube`는 시작 자세로 돌아가고 큐브를 처음 위치에 다시 놓은 뒤 집기를 반복합니다. `trials:=횟수`, `controller:=A|B|C|D`, `disturbance:=이름`, `cube_x:=`, `cube_y:=`, `cube_yaw:=`로 바꿀 수 있습니다. 많은 회차를 자동으로 돌릴 때는 [실험 관리자](../experiment/README.md#실험-관리자)를 씁니다. 5회에 약 1분 30초 걸립니다.
+`pick_cube`는 시작 자세로 돌아가고 큐브를 처음 위치에 다시 놓은 뒤 집기를 반복합니다. `trials:=횟수`, `controller:=A|B|C|D`, `pose_source:=sim|camera`, `disturbance:=이름`, `cube_x:=`, `cube_y:=`, `cube_yaw:=`로 바꿀 수 있습니다. 많은 회차를 자동으로 돌릴 때는 [실험 관리자](../experiment/README.md#실험-관리자)를 씁니다. 5회에 약 1분 30초 걸립니다.
+
+`pose_source:=camera`면 상태 머신은 카메라로 구한 위치(`/camera/cube_pose`)만 봅니다. `--camera`로 켠 장면과 [`cube_detector`](../cube_vision/README.md)가 함께 떠 있어야 합니다. 기본값 `sim`은 시뮬레이터의 정답입니다.
 
 `motion_check`는 위치 10곳, 수직 왕복 3번, 집게 여닫기 3번, 이동 중 정지 3번을 실행하고 측정값을 CSV로 남깁니다. 약 1분 걸립니다.
 
@@ -108,6 +110,8 @@ B는 다가가는 중에 밀린 것만 잡습니다. 마지막 확인 뒤에 밀
 **왜 큐브의 회전을 -45~45도로 접나?** 큐브는 90도마다 모양이 같습니다. 접지 않으면 100도 돌아간 큐브를 집으려고 손목을 100도 돌립니다.
 
 **왜 0.5초 넘은 큐브 위치는 버리나?** 토픽이 끊겼을 때 옛 위치로 내려가면 빈 곳을 집습니다. 위치가 다시 올 때까지 기다리고, 계속 안 오면 60초 시간 초과로 끝납니다. 0.5초는 [추측]입니다.
+
+**왜 카메라로 집을 때도 정답 위치를 받나?** 큐브를 처음 자리에 놓고, 정확히 5 cm를 밀고, 상자에 들어갔는지 채점하는 데만 씁니다. 상태 머신에는 넘기지 않습니다. 카메라로 채점하면 카메라가 틀렸을 때 틀린 줄을 모릅니다.
 
 **왜 작업 스레드를 두었나?** MoveIt의 계획과 실행은 끝날 때까지 기다립니다. 상태 머신의 `tick()`이 막히면 시간 초과나 떨어뜨림을 볼 수 없습니다.
 

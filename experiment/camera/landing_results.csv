@@ -1,0 +1,11 @@
+run_id,condition,controller,pose_source,trial,seed,push_distance_cm,push_direction_deg,friction_coeff,status,success,task_time_s,retry_count,failure_reason,time_limit_s,started_at,ended_at,code_version,note
+slip-C-051,slip,C,camera,51,20270051,0,,0.26,completed,0,11.13,0,dropped,60,2027-01-01T16:42:45+09:00,2027-01-01T16:43:00+09:00,d256fff,lost_while_moving
+slip-C-052,slip,C,camera,52,20270052,0,,0.26,completed,0,11.08,0,dropped,60,2027-01-01T16:43:00+09:00,2027-01-01T16:43:20+09:00,d256fff,lost_while_moving
+slip-C-053,slip,C,camera,53,20270053,0,,0.26,completed,0,10.32,0,dropped,60,2027-01-01T16:43:20+09:00,2027-01-01T16:43:39+09:00,d256fff,lost_while_moving
+slip-C-054,slip,C,camera,54,20270054,0,,0.26,completed,0,11.30,0,dropped,60,2027-01-01T16:43:39+09:00,2027-01-01T16:43:59+09:00,d256fff,lost_while_moving
+slip-C-055,slip,C,camera,55,20270055,0,,0.26,completed,1,14.83,0,,60,2027-01-01T16:43:59+09:00,2027-01-01T16:44:21+09:00,d256fff,
+slip-C-sim-051,slip,C,sim,51,20270051,0,,0.26,completed,0,10.15,0,dropped,60,2027-01-01T16:44:21+09:00,2027-01-01T16:44:39+09:00,d256fff,lost_while_moving
+slip-C-sim-052,slip,C,sim,52,20270052,0,,0.26,completed,0,15.33,0,planning_failed,60,2027-01-01T16:44:39+09:00,2027-01-01T16:45:03+09:00,d256fff,execution_failed
+slip-C-sim-053,slip,C,sim,53,20270053,0,,0.26,completed,0,10.33,0,dropped,60,2027-01-01T16:45:03+09:00,2027-01-01T16:45:25+09:00,d256fff,lost_while_moving
+slip-C-sim-054,slip,C,sim,54,20270054,0,,0.26,completed,0,12.02,0,dropped,60,2027-01-01T16:45:25+09:00,2027-01-01T16:45:45+09:00,d256fff,lost_while_moving
+slip-C-sim-055,slip,C,sim,55,20270055,0,,0.26,completed,0,11.33,0,dropped,60,2027-01-01T16:45:45+09:00,2027-01-01T16:46:05+09:00,d256fff,lost_while_moving

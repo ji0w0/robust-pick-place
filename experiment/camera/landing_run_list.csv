@@ -1,0 +1,11 @@
+run_order,run_id,condition,controller,pose_source,trial,seed,disturbance,level,push_distance_cm,push_direction_deg,friction_coeff,friction_status,init_u_x,init_u_y,init_u_yaw
+1,slip-C-051,slip,C,camera,51,20270051,slip,,0,,0.26,set,0.221077,0.621588,0.717362
+2,slip-C-052,slip,C,camera,52,20270052,slip,,0,,0.26,set,0.507981,0.395878,0.010508
+3,slip-C-053,slip,C,camera,53,20270053,slip,,0,,0.26,set,0.229840,0.080428,0.121430
+4,slip-C-054,slip,C,camera,54,20270054,slip,,0,,0.26,set,0.116587,0.387852,0.368638
+5,slip-C-055,slip,C,camera,55,20270055,slip,,0,,0.26,set,0.851710,0.542190,0.120052
+1,slip-C-sim-051,slip,C,sim,51,20270051,slip,,0,,0.26,set,0.221077,0.621588,0.717362
+2,slip-C-sim-052,slip,C,sim,52,20270052,slip,,0,,0.26,set,0.507981,0.395878,0.010508
+3,slip-C-sim-053,slip,C,sim,53,20270053,slip,,0,,0.26,set,0.229840,0.080428,0.121430
+4,slip-C-sim-054,slip,C,sim,54,20270054,slip,,0,,0.26,set,0.116587,0.387852,0.368638
+5,slip-C-sim-055,slip,C,sim,55,20270055,slip,,0,,0.26,set,0.851710,0.542190,0.120052

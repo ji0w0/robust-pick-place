@@ -50,13 +50,11 @@ def lerp(limits, u):
 
 def launch_arguments(run):
     """실행 목록 한 행을 pick_cube의 인자로 바꾼다. 난수는 목록에 이미 있으므로 뽑지 않는다."""
-    # 조용히 정답 위치로 돌리면 "카메라로 집었다"는 결과가 거짓이 된다.
-    if run["pose_source"] != "sim":
-        raise ValueError(f"{run['run_id']}: 카메라 위치로 집기는 아직 없음 (11일차)")
     if run["controller"] == "R":
         raise ValueError(f"{run['run_id']}: 제어기 R은 아직 없음 (14일차)")
     arguments = {
         "controller": run["controller"],
+        "pose_source": run["pose_source"],
         "trials": 1,
         "cube_x": round(lerp(CUBE_X, run["init_u_x"]), 6),
         "cube_y": round(lerp(CUBE_Y, run["init_u_y"]), 6),
@@ -120,8 +118,9 @@ def stop_group(process):
 class Simulator:
     """Isaac Sim 장면과 MoveIt. 상태가 의심스러우면 고치지 않고 통째로 다시 켠다."""
 
-    def __init__(self, env, log_dir, window, scene_args=()):
+    def __init__(self, env, log_dir, window, scene_args=(), vision=False, video=False):
         self.env, self.log_dir, self.window, self.scene_args = env, log_dir, window, scene_args
+        self.vision, self.video = vision, video
         self.processes = {}
         self.starts = 0
 
@@ -150,6 +149,10 @@ class Simulator:
         self._spawn("scene", ["isaac_scene/run_scene.sh", *([] if self.window else ["--headless"]),
                               *self.scene_args], self.env)
         self._wait_log("scene", ["pick_scene ready"], 300)
+        if self.vision:
+            self._spawn("vision", ["ros2", "run", "cube_vision", "cube_detector"], self.env)
+            # 첫 판정이 나왔으면 영상 두 개와 카메라 자리를 모두 받은 것이다.
+            self._wait_log("vision", ["윗면의"], 60)
         # 예제 launch는 RViz를 항상 띄운다. 화면을 알려 주지 않으면 RViz만 바로 끝난다.
         env = {k: v for k, v in self.env.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
         self._spawn("moveit", ["ros2", "launch", "isaac_moveit", "isaac_moveit.launch.xml"], env)
@@ -168,6 +171,14 @@ class Simulator:
             stop_group(process)
         self.processes = {}
 
+    def _record(self, run, log):
+        folder = self.log_dir / "video"
+        folder.mkdir(exist_ok=True)
+        label = f"{run['condition']}  {run['controller']}  #{run['trial']}"
+        return subprocess.Popen(
+            ["/usr/bin/python3", HERE / "record_camera.py", "--out", folder / f"{run['run_id']}.webm", "--label", label],
+            stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=self.env, start_new_session=True)
+
     def run(self, run):
         """회차 하나를 실행하고 pick_cube가 쓴 행을 돌려준다."""
         log_path = self.log_dir / "pick_cube.log"
@@ -176,6 +187,7 @@ class Simulator:
             log.write(f"===== {run['run_id']} {now()}\n")
             log.flush()
             start_of_log = log.tell()
+            recorder = self._record(run, log) if self.video else None
             process = subprocess.Popen(
                 ["ros2", "launch", "pick_moveit", "pick_cube.launch.py", f"csv:={out}", *launch_arguments(run)],
                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=self.env, start_new_session=True)
@@ -189,6 +201,8 @@ class Simulator:
                     time.sleep(0.2)
             finally:
                 stop_group(process)
+                if recorder:
+                    stop_group(recorder)
             # move_group이 죽으면 경로 계획 실패로 기록된다. 제어기의 실패로 세기 전에 확인한다.
             if problem := self.problem():
                 raise Invalid(problem)
@@ -272,6 +286,7 @@ def main():
     p.add_argument("--results", type=Path, default=Path("results.csv"), help="상대 경로는 experiment/ 기준")
     p.add_argument("--run-list", type=Path, default=HERE / "run_list.csv")
     p.add_argument("--window", action="store_true", help="Isaac Sim 창을 띄운다")
+    p.add_argument("--video", action="store_true", help="회차마다 고정 카메라 영상을 로그 폴더에 남긴다")
     p.add_argument("--domain-id", type=int, default=42, help="열려 있는 다른 장면과 섞이지 않게 따로 쓴다")
     args = p.parse_args()
 
@@ -301,7 +316,7 @@ def main():
     if {"/pick_scene", "/move_group"} & set(nodes):
         sys.exit(f"ROS_DOMAIN_ID {args.domain_id}에 장면이나 MoveIt이 이미 떠 있습니다. 끄고 다시 실행하세요.")
     # 기록하는 커밋과 실제로 도는 실행 파일이 어긋나지 않도록 매번 빌드한다.
-    subprocess.run(["colcon", "build", "--packages-select", "pick_moveit"], cwd=REPO, env=env, check=True,
+    subprocess.run(["colcon", "build", "--packages-select", "pick_moveit", "cube_vision"], cwd=REPO, env=env, check=True,
                    stdout=subprocess.DEVNULL)
     env = sourced_env([*ROS_SETUPS, REPO / "install/local_setup.bash"], base)
 
@@ -317,7 +332,8 @@ def main():
     print(f"{len(runs)}회 실행, 코드 {version}, 결과 {results}, 로그 {log_dir}", flush=True)
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("중단됨"))  # finally를 거쳐 시뮬레이터까지 끈다
-    simulator = Simulator(env, log_dir, args.window)
+    # 정답 위치로 돌리는 회차에서도 카메라를 켠다. 그래야 위치의 출처 말고는 같은 조건이다.
+    simulator = Simulator(env, log_dir, args.window, ["--camera"], vision=True, video=args.video)
     start = time.monotonic()
     try:
         completed, succeeded, invalid = run_all(

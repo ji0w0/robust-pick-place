@@ -13,6 +13,12 @@ struct Pose {
   double yaw{0.0};
 };
 
+// 물체를 어느 시각에 어디서 봤는지. 카메라 위치는 늦게 오므로, 언제 찍은 것인지 함께 알아야 한다.
+struct TimedPose {
+  Pose pose;
+  double time{0.0};  // IClock과 같은 시계 [s]
+};
+
 inline double distance(const Pose& a, const Pose& b) {
   return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }

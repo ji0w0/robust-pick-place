@@ -23,6 +23,7 @@ def generate_launch_description():
             DeclareLaunchArgument("velocity_scale", default_value="0.3"),
             DeclareLaunchArgument("trials", default_value="5"),
             DeclareLaunchArgument("controller", default_value="A", description="A, B, C, D"),
+            DeclareLaunchArgument("pose_source", default_value="sim", description="sim 또는 camera"),
             DeclareLaunchArgument("disturbance", default_value="none", description="disturbance.hpp 참고"),
             DeclareLaunchArgument("push_distance", default_value="0.05", description="[m]"),
             DeclareLaunchArgument("push_direction", default_value="-1.0", description="[도] 음수면 90도씩 돌림"),
@@ -52,6 +53,7 @@ def generate_launch_description():
                         "controller": ParameterValue(
                             LaunchConfiguration("controller"), value_type=str
                         ),
+                        "pose_source": LaunchConfiguration("pose_source"),
                         "disturbance": LaunchConfiguration("disturbance"),
                         "push_distance": ParameterValue(
                             LaunchConfiguration("push_distance"), value_type=float

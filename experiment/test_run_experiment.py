@@ -69,14 +69,14 @@ class Plan(unittest.TestCase):
 
 class Conversion(unittest.TestCase):
     def test_every_runnable_row_converts(self):
-        runs = ExperimentLog().pending(pose_source="sim")
-        self.assertTrue(runs)
-        for run in runs:
-            m.launch_arguments(run)
-
-    def test_camera_and_r_are_refused_until_they_exist(self):
+        # 위치의 출처가 빠지면 카메라 회차가 조용히 정답 위치로 돌아간다.
         for run in ExperimentLog().runs:
-            if run["pose_source"] == "camera" or run["controller"] == "R":
+            if run["controller"] != "R":
+                self.assertIn(f"pose_source:={run['pose_source']}", m.launch_arguments(run))
+
+    def test_r_is_refused_until_it_exists(self):
+        for run in ExperimentLog().runs:
+            if run["controller"] == "R":
                 with self.assertRaises(ValueError):
                     m.launch_arguments(run)
 

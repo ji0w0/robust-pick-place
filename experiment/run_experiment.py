@@ -120,8 +120,8 @@ def stop_group(process):
 class Simulator:
     """Isaac Sim 장면과 MoveIt. 상태가 의심스러우면 고치지 않고 통째로 다시 켠다."""
 
-    def __init__(self, env, log_dir, window):
-        self.env, self.log_dir, self.window = env, log_dir, window
+    def __init__(self, env, log_dir, window, scene_args=()):
+        self.env, self.log_dir, self.window, self.scene_args = env, log_dir, window, scene_args
         self.processes = {}
         self.starts = 0
 
@@ -147,7 +147,8 @@ class Simulator:
     def start(self):
         self.stop()
         self.starts += 1
-        self._spawn("scene", ["isaac_scene/run_scene.sh"] + ([] if self.window else ["--headless"]), self.env)
+        self._spawn("scene", ["isaac_scene/run_scene.sh", *([] if self.window else ["--headless"]),
+                              *self.scene_args], self.env)
         self._wait_log("scene", ["pick_scene ready"], 300)
         # 예제 launch는 RViz를 항상 띄운다. 화면을 알려 주지 않으면 RViz만 바로 끝난다.
         env = {k: v for k, v in self.env.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}

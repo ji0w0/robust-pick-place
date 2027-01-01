@@ -30,3 +30,11 @@ jobs:
           git diff --exit-code -- experiment/run_list.csv
       - run: python3 experiment/experiment_log.py check
       - run: python3 -m unittest discover experiment
+
+  camera-geometry:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y python3-numpy
+      # 축 하나가 뒤집혀도 영상은 그럴듯해 보인다. 좌표 계산은 시뮬레이터 없이도 확인할 수 있다.
+      - run: /usr/bin/python3 -m unittest discover isaac_scene/camera

@@ -38,3 +38,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y python3-numpy
       # 축 하나가 뒤집혀도 영상은 그럴듯해 보인다. 좌표 계산은 시뮬레이터 없이도 확인할 수 있다.
       - run: /usr/bin/python3 -m unittest discover isaac_scene/camera
+
+  cube-vision:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libeigen3-dev libgtest-dev libopencv-dev
+      # 위치 계산은 ROS 2 없이 빌드된다. 직접 그린 영상으로 오차와 가려짐을 확인한다.
+      - run: cmake -S cube_vision -B build
+      - run: cmake --build build -j
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
